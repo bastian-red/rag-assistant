@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { MAX_MARKER_BODY, createMarkerStream, labelsOf, parseMarkers } from './markers';
+import { JOIN_GUARD, MAX_MARKER_BODY, createMarkerStream, labelsOf, parseMarkers } from './markers';
 
 const PACKED = [1, 2, 3, 4, 5, 6];
 const run = (answer: string) => parseMarkers(answer, PACKED);
@@ -124,6 +124,25 @@ describe('markers across stream deltas', () => {
     expect(streamed(['Stopped mid [S', '2']).text).toBe('Stopped mid [S2');
   });
 
+  it('never fuses the text around a dropped marker into a citation', () => {
+    // "[S1" is plain text; removing the unpacked "[S9]" must not leave "[S1]".
+    for (const [answer, packed] of [
+      ['[S1[S9]]', [2]],
+      ['[S1 [S9]]', [2]],
+      ['[S[S9]1]', [2]],
+      ['[[S9]S1]', [2]],
+    ] as const) {
+      const out = streamed([answer], packed);
+      expect(out.text).not.toMatch(/\[S\d{1,3}\]/u);
+      expect(out.text.replaceAll(JOIN_GUARD, '').replace(/\s+/gu, '')).toBe(
+        answer.replace('[S9]', '').replace(/\s+/gu, ''),
+      );
+    }
+    // No guard when nothing could fuse.
+    expect(streamed(['as agreed [S9].'], [2]).text).toBe('as agreed.');
+    expect(streamed(['[S1[S2-S4]]'], [2]).text).toBe('[S1[S2]]');
+  });
+
   it('refuses input after the end', () => {
     const stream = createMarkerStream(PACKED);
     stream.end();
@@ -201,6 +220,10 @@ describe('markers across stream deltas', () => {
         const out = streamed([text], packed);
         const valid = new Set(packed);
         for (const label of out.all) expect(valid.has(label)).toBe(true);
+        // Every canonical marker in the text itself names a packed source.
+        for (const m of out.text.matchAll(/\[S(\d{1,3})\]/gu)) {
+          expect(valid.has(Number(m[1]))).toBe(true);
+        }
         // Dropped labels are exactly the unpacked labels of complete markers.
         const markers = [...text.matchAll(/\[[\sSs0-9,;-]{0,40}\]/gu)]
           .map((m) => labelsOf(m[0]))
@@ -210,12 +233,14 @@ describe('markers across stream deltas', () => {
         );
         expect(out.all).toEqual([...new Set(markers.flat().filter((n) => valid.has(n)))]);
         // Removing every marker from both sides leaves the same visible text.
-        const visible = (s: string) => s.replace(/\s+/gu, '');
+        // Markers become a space, not nothing, so the oracle cannot fuse its
+        // own leftovers into a new marker ("[S1[S2-S4]]" -> "[S1 ]").
+        const visible = (s: string) => s.replaceAll(JOIN_GUARD, '').replace(/\s+/gu, '');
         const bare = text.replace(/\[[\sSs0-9,;-]{0,40}\]/gu, (m) =>
-          labelsOf(m) === null ? m : '',
+          labelsOf(m) === null ? m : ' ',
         );
-        expect(visible(out.text.replace(/\[S\d+\]/gu, ''))).toBe(
-          visible(bare.replace(/\[S\d+\]/gu, '')),
+        expect(visible(out.text.replace(/\[S\d+\]/gu, ' '))).toBe(
+          visible(bare.replace(/\[S\d+\]/gu, ' ')),
         );
       }),
     );

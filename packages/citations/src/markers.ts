@@ -20,6 +20,13 @@
  *  - Spaces are held until the next character arrives, because a dropped
  *    marker takes the space before it along when punctuation or a space
  *    follows ("as agreed [S9]." becomes "as agreed.").
+ *
+ * A dropped marker must not fuse its neighbours into a citation the model
+ * never wrote: in "[S1[S9]]" with S9 unpacked, removing "[S9]" would leave
+ * "[S1]". When the output so far ends in the start of a canonical marker and
+ * the next visible character could complete it, a zero-width space (JOIN_GUARD)
+ * goes between them. Both facts depend only on the text, so split invariance
+ * still holds.
  */
 
 /** The most characters between the brackets of a marker; a longer run is text. */
@@ -60,6 +67,12 @@ const MARKER =
 const GROUP = /[Ss](\d{1,3})(?:\s*-\s*[Ss]?(\d{1,3}))?/gu;
 /** After a dropped marker, these swallow the space that came before it. */
 const CLOSES = /[\s.,;:!?)\]]/u;
+/** Output that ends like this is the start of a canonical marker. */
+const OPEN_MARKER = /\[(?:S\d{0,3})?$/u;
+/** Text that starts like this could finish one. */
+const CLOSES_MARKER = /^[S\d\]]/u;
+/** Keeps a dropped marker's neighbours from reading as `[S<n>]`. */
+export const JOIN_GUARD = '\u200B';
 
 /** The labels a complete marker names, in written order, with ranges expanded. */
 export function labelsOf(marker: string): number[] | null {
@@ -106,6 +119,10 @@ export function createMarkerStream(packed: Iterable<number>): MarkerStream {
   let afterDrop = false;
   /** ...and the spaces held from before it have not been replaced yet. */
   let replaceSpaces = false;
+  /** ...and the output before it ends in the start of a canonical marker. */
+  let guardJoin = false;
+  /** The last few characters emitted, across pushes. */
+  let tail = '';
   let ended = false;
 
   const run = (final: boolean): StreamOutput => {
@@ -115,10 +132,14 @@ export function createMarkerStream(packed: Iterable<number>): MarkerStream {
     const emit = (text: string) => {
       if (text === '') return;
       if (afterDrop && CLOSES.test(text[0]!)) spaces = '';
-      out += spaces + text;
+      const guard = guardJoin && spaces === '' && CLOSES_MARKER.test(text) ? JOIN_GUARD : '';
+      const piece = spaces + guard + text;
+      out += piece;
+      tail = (tail + piece).slice(-8);
       spaces = '';
       afterDrop = false;
       replaceSpaces = false;
+      guardJoin = false;
     };
 
     let i = 0;
@@ -157,6 +178,7 @@ export function createMarkerStream(packed: Iterable<number>): MarkerStream {
       i += verdict.raw.length;
       if (keep.length === 0) {
         // Dropped in full: the held spaces wait to see what follows.
+        if (!afterDrop) guardJoin = OPEN_MARKER.test(tail);
         afterDrop = true;
         replaceSpaces = true;
         continue;
