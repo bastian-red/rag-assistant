@@ -18,7 +18,7 @@
     "@rag/db": "workspace:*",
     "@rag/llm": "workspace:*",
     "@rag/shared": "workspace:*",
-    "bullmq": "6.7.15",
+    "bullmq": "6.7.16",
     "ioredis": "^5.4.2",
     "unpdf": "2.2.3",
     "zod": "^4.6.7"

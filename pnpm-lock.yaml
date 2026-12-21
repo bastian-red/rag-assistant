@@ -71,8 +71,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       bullmq:
-        specifier: 6.7.15
-        version: 6.7.15(ioredis@5.11.1)
+        specifier: 6.7.16
+        version: 6.7.16(ioredis@5.11.1)
       ioredis:
         specifier: ^5.4.2
         version: 5.11.1
@@ -392,8 +392,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       bullmq:
-        specifier: 6.7.15
-        version: 6.7.15(ioredis@5.11.1)
+        specifier: 6.7.16
+        version: 6.7.16(ioredis@5.11.1)
       ioredis:
         specifier: ^5.4.2
         version: 5.11.1
@@ -2144,8 +2144,8 @@ packages:
   buffer@5.7.1:
     resolution: {integrity: sha512-EHcyIPBQ4BSGlvjB16k5KgAJ27CIsHY/2JBmCRReo48y9rQ3MaUzWX3KVlBa4U7MyX02HdVj0K7C3WaB3ju7FQ==}
 
-  bullmq@6.7.15:
-    resolution: {integrity: sha512-fWNR5ilCKdapBifrHtg8VjtBqNW01XrayUcBCtaTF12PmDHm0oaPN2SjaHoseBSaJdgVAJbhdnbuydipppM6UQ==}
+  bullmq@6.7.16:
+    resolution: {integrity: sha512-No/4SifaI6rMsPj3WAt3chR+kAfAto7EHq5htyxqzXUpxPv4aLurCQA3igus0D/3hIvrzaey2GsuYZuT5Bg97A==}
     engines: {node: '>=14.18.0'}
     peerDependencies:
       bullmq-otel: '>=2.0.0'
@@ -5350,7 +5350,7 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  bullmq@6.7.15(ioredis@5.11.1):
+  bullmq@6.7.16(ioredis@5.11.1):
     dependencies:
       cron-parser: 5.10.7
       msgpackr: 2.1.4

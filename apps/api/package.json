@@ -23,7 +23,7 @@
     "@rag/llm": "workspace:*",
     "@rag/retrieval": "workspace:*",
     "@rag/shared": "workspace:*",
-    "bullmq": "6.7.15",
+    "bullmq": "6.7.16",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.2",
     "prisma": "^5.22.0",
