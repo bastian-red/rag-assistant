@@ -343,7 +343,7 @@ the browser closed.
 
 ## Running it
 
-Requires pnpm 9 (it runs every command on the Node 24.22.2 LTS pinned in `.nvmrc`, downloading it once; `scripts/node-pin.mjs` holds `.npmrc`, the Dockerfiles, CI and `engines` to it), Docker, and about 4 GB free in `$HOME` for Ollama and the two models.
+Requires pnpm 9 (it runs every command on the Node 24.23.0 LTS pinned in `.nvmrc`, downloading it once; `scripts/node-pin.mjs` holds `.npmrc`, the Dockerfiles, CI and `engines` to it), Docker, and about 4 GB free in `$HOME` for Ollama and the two models.
 
 ```bash
 git clone https://github.com/bastian-red/rag-assistant.git && cd rag-assistant
