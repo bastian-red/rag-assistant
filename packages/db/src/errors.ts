@@ -62,3 +62,56 @@ export function isForeignKeyViolation(error: unknown, name?: string): boolean {
 export function isNotFound(error: unknown): boolean {
   return pgError(error).code === PRISMA_NOT_FOUND;
 }
+
+/**
+ * A database error in one line that is safe to log, or null when the error is not
+ * from the database client.
+ *
+ * Prisma's own error cannot be logged. Postgres puts the whole failing row in its
+ * detail ("Failing row contains (...)") and the rejected value in some messages, and
+ * a validation error prints every argument, so any of them can hold a passage of
+ * somebody's document. Codes, model and constraint say what to look at.
+ */
+export function databaseErrorSummary(error: unknown): string | null {
+  if (!(error instanceof Error) || !/^(?:PrismaClient|DriverAdapterError)/u.test(error.name))
+    return null;
+  const { code, meta } = error as {
+    code?: string;
+    meta?: {
+      modelName?: string;
+      driverAdapterError?: { cause?: { kind?: string; originalCode?: string } };
+    };
+  };
+  const cause = meta?.driverAdapterError?.cause;
+  // Class 23 is the one whose message names a constraint and never quotes a value.
+  const constraint = cause?.originalCode?.startsWith('23')
+    ? /constraint "([a-z0-9_]+)"/u.exec(pgError(error).message)?.[1]
+    : undefined;
+  const parts = {
+    code,
+    kind: cause?.kind,
+    sqlstate: cause?.originalCode,
+    model: meta?.modelName,
+    constraint,
+  };
+  const known = Object.entries(parts).filter(([, value]) => value !== undefined);
+  return [error.name, ...known.map(([key, value]) => `${key}=${String(value)}`)].join(' ');
+}
+
+/**
+ * What to hand to `console.error`. A database error, or one that wraps it, becomes
+ * its summary and the stack frames; anything else is returned as it came.
+ */
+export function loggableError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const summary = databaseErrorSummary(error);
+  if (summary !== null) {
+    // Prisma's message comes before the frames, and it can have lines of its own.
+    const frames = (error.stack ?? '').replace(error.message, '').split('\n');
+    return [summary, ...frames.filter((line) => /^ {4}at \S/u.test(line))].join('\n');
+  }
+  const cause = loggableError(error.cause);
+  return cause === error.cause
+    ? error
+    : `${error.stack ?? error.message}\ncaused by ${String(cause)}`;
+}

@@ -12,8 +12,12 @@
  * HAND_WRITTEN_DIFF_OBJECTS in packages/db/src/constraints.ts, read from the
  * built package (db-drift.sh and integration.sh build it first), so the names
  * live in one place and constraints.test.ts proves each is in a migration.
+ * Prisma can only propose to drop what is there, so a name on the list that the
+ * diff does NOT mention is an object this database has lost: that is drift too.
+ * Without the HNSW index every question still answers, only slower.
  *
  *   node scripts/db-drift.mjs     (DATABASE_URL)
+ *   node scripts/db-drift.mjs --self-test     (no database)
  *
  * It first checks the ledger the other way round: every applied migration's
  * checksum against its file. `prisma migrate deploy` skips an applied
@@ -29,6 +33,47 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** What the diff says that is not expected: other blocks, and hand-written objects it never names. */
+function judge(diff, handWritten) {
+  // Quoted exactly as Prisma prints it.
+  const names = (block, name) => block.includes(`"${name}"`);
+  const real = diff
+    .split(/\n(?=-- )/u)
+    .filter((block) => !handWritten.some((name) => names(block, name)))
+    .join('\n')
+    .trim();
+  return {
+    drift: /this is an empty migration/iu.test(real) ? '' : real,
+    missing: handWritten.filter((name) => !names(diff, name)),
+  };
+}
+
+if (process.argv.includes('--self-test')) {
+  const fk = '-- DropForeignKey\nALTER TABLE "a" DROP CONSTRAINT "a_fkey";\n';
+  const index = '-- DropIndex\nDROP INDEX "a_hnsw_idx";\n';
+  const column = '-- AlterTable\nALTER TABLE "a" DROP COLUMN "b";';
+  const empty = '-- This is an empty migration.';
+  const handWritten = ['a_fkey', 'a_hnsw_idx'];
+  const cases = [
+    ['all there', `${fk}\n${index}`, handWritten, '', []],
+    ['the index is gone', fk, handWritten, '', ['a_hnsw_idx']],
+    ['everything is gone', empty, handWritten, '', handWritten],
+    ['a longer name is not it', index.replace('idx', 'idx2'), ['a_hnsw_idx'], null, ['a_hnsw_idx']],
+    ['another difference', `${fk}\n${index}\n${column}`, handWritten, column, []],
+    ['nothing hand-written', empty, [], '', []],
+  ];
+  const wrong = cases.filter(([, diff, list, drift, missing]) => {
+    const got = judge(diff, list);
+    return (
+      (drift === null ? got.drift === '' : got.drift !== drift) ||
+      got.missing.join() !== missing.join()
+    );
+  });
+  for (const [name] of wrong) console.error(`db-drift --self-test: wrong verdict for "${name}"`);
+  if (wrong.length === 0) console.log(`db-drift --self-test: ${cases.length} cases pass.`);
+  process.exit(wrong.length === 0 ? 0 : 1);
+}
 
 const dbPackage = join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'db');
 const url = process.env.DATABASE_URL;
@@ -101,19 +146,18 @@ if (!Array.isArray(HAND_WRITTEN_DIFF_OBJECTS)) {
   console.error('db-drift: could not read HAND_WRITTEN_DIFF_OBJECTS from packages/db/dist.');
   process.exit(2);
 }
-/** A diff block naming a hand-written object, quoted exactly as Prisma prints it. */
-const isHandWritten = (block) =>
-  HAND_WRITTEN_DIFF_OBJECTS.some((name) => block.includes(`"${name}"`));
-const real = diff
-  .split(/\n(?=-- )/u)
-  .filter((block) => !isHandWritten(block))
-  .join('\n')
-  .trim();
-if (real !== '' && !/this is an empty migration/iu.test(real)) {
+const { drift, missing } = judge(diff, HAND_WRITTEN_DIFF_OBJECTS);
+if (missing.length > 0) {
+  console.error(
+    `db-drift: the database has lost ${missing.join(', ')}.\n` +
+      'A migration creates each one by hand; run its statement again.',
+  );
+}
+if (drift !== '') {
   console.error(
     'db-drift: the database does NOT match packages/db/prisma/schema.prisma. Prisma would need:\n',
   );
-  console.error(real);
-  process.exit(1);
+  console.error(drift);
 }
+if (missing.length > 0 || drift !== '') process.exit(1);
 console.log('db-drift: the database matches packages/db/prisma/schema.prisma.');

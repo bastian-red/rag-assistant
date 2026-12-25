@@ -17,7 +17,10 @@ export const idSchema = z
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
-export const nameSchema = z.string().trim().min(1).max(80);
+/** Postgres text cannot hold a NUL: every free text we store refuses one, or the write answers 500. */
+export const NO_NUL = /^[^\0]*$/u;
+
+export const nameSchema = z.string().trim().min(1).max(80).regex(NO_NUL);
 
 /**
  * At least 12 characters. Not a composition rule -- no "one digit, one symbol" --

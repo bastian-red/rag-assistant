@@ -159,17 +159,19 @@ export async function unfinishedDocuments(
 /**
  * Which of `sha256s` one owner has a document row for, in any state: the
  * question `sweepUploads` asks before it removes a stored file. A FAILED row
- * still names its file (an upload of the same bytes re-queues it).
+ * still names its file (an upload of the same bytes re-queues it). Null when
+ * this database has no such owner.
  */
 export async function knownUploads(
   prisma: PrismaClient,
   ownerId: string,
   sha256s: readonly string[],
-): Promise<ReadonlySet<string>> {
+): Promise<ReadonlySet<string> | null> {
   const rows = await prisma.document.findMany({
     where: { ownerId, sha256: { in: [...sha256s] } },
     select: { sha256: true },
   });
+  if (rows.length === 0 && (await prisma.user.count({ where: { id: ownerId } })) === 0) return null;
   return new Set(rows.map((row) => row.sha256));
 }
 

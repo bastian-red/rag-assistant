@@ -1,3 +1,5 @@
+import { inspect } from 'node:util';
+
 import { DomainError, ERROR_CODES, HTTP_STATUS } from '@rag/shared';
 import {
   BadRequestException,
@@ -203,6 +205,27 @@ describe('DomainErrorFilter', () => {
     expect(sent.status).toBe(500);
     expect(sent.body).toEqual({ code: 'INTERNAL', message: 'Something went wrong on the server.' });
     expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('logs a database error by its codes, without the row Postgres quotes', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { filter, host } = harness();
+    const cause = {
+      originalCode: '23514',
+      originalMessage:
+        'new row for relation "chunks" violates check constraint "chunks_text_check"',
+      detail: 'Failing row contains (The lease ends in March.)',
+    };
+    const error = Object.assign(new Error('Invalid `create()` invocation'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2039',
+      meta: { driverAdapterError: { cause } },
+    });
+    filter.catch(error, host);
+    const logged = inspect(spy.mock.calls, { depth: null });
+    expect(logged).toContain('constraint=chunks_text_check');
+    expect(logged).not.toContain('March');
     spy.mockRestore();
   });
 });

@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 import { ACCEPTED_TYPES, LIMITS } from '../constants';
 import { documentStatusSchema } from './library';
-import { idSchema, instantSchema } from './primitives';
+import { idSchema, instantSchema, NO_NUL } from './primitives';
 
 /** The BullMQ queue both sides name. */
 export const INGEST_QUEUE = 'ingest';
@@ -127,7 +127,7 @@ export const chunkViewSchema = z
 export type ChunkView = z.infer<typeof chunkViewSchema>;
 
 export const createCollectionSchema = z
-  .object({ name: z.string().trim().min(1).max(LIMITS.collectionName) })
+  .object({ name: z.string().trim().min(1).max(LIMITS.collectionName).regex(NO_NUL) })
   .strict();
 export type CreateCollectionInput = z.infer<typeof createCollectionSchema>;
 

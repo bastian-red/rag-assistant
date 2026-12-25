@@ -106,8 +106,7 @@ export class ChatService {
         'An answer is still being written in this conversation. Stop it or wait for it.',
       );
     // An answer a dead process left behind is settled first; a live one is
-    // refused without trying the insert (a failed insert is logged by the
-    // client as an error, and a 409 is not one). Two requests racing past
+    // refused without trying the insert. Two requests racing past
     // this check still meet the unique index, and the loser gets the same 409.
     await this.conversations.settleOrphans(ownerId, conversationId);
     const streaming = await this.prisma.client.message.count({

@@ -12,7 +12,7 @@
  *   start. A job that stalls more than `maxStalledCount` times is failed by
  *   BullMQ itself, and the `failed` listener marks the document.
  */
-import type { PrismaClient } from '@rag/db';
+import { databaseErrorSummary, type PrismaClient } from '@rag/db';
 import { INGEST_QUEUE, ingestJobSchema, type IngestJob } from '@rag/shared';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import type { Redis } from 'ioredis';
@@ -93,7 +93,7 @@ export function startWorker(deps: PipelineDeps, options: WorkerOptions): Worker 
   });
   worker.on('failed', (job, error) => {
     log(
-      `[ingest] ${job?.id ?? '?'} attempt ${String(job?.attemptsMade ?? 0)} failed: ${error.message}`,
+      `[ingest] ${job?.id ?? '?'} attempt ${String(job?.attemptsMade ?? 0)} failed: ${databaseErrorSummary(error) ?? error.message}`,
     );
     // BullMQ failed it without running the processor: the stall limit.
     if (job !== undefined && STALLED.test(error.message)) {
@@ -101,7 +101,9 @@ export function startWorker(deps: PipelineDeps, options: WorkerOptions): Worker 
       if (data.success) {
         failDocument(deps.prisma, deps.publish, data.data, finalReason(error), deps.now).catch(
           (cause: unknown) =>
-            log(`[ingest] could not mark ${data.data.documentId} FAILED: ${String(cause)}`),
+            log(
+              `[ingest] could not mark ${data.data.documentId} FAILED: ${databaseErrorSummary(cause) ?? String(cause)}`,
+            ),
         );
       }
     }

@@ -14,7 +14,17 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { ReadStream } from 'node:fs';
-import { lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 const OWNER = /^[a-z0-9]{20,40}$/u;
@@ -88,9 +98,24 @@ export async function adoptIncomingFile(
   return path;
 }
 
+/**
+ * Where the sweep puts a file with no row: `<UPLOAD_DIR>/.orphans/<ownerId>/<sha256>`.
+ * Same filesystem, so a rename moves it there and back.
+ */
+export const ORPHANS_DIR = '.orphans';
+
+/** How long a set-aside file waits for its row before it is deleted. */
+const ORPHAN_KEEP_MS = 30 * 24 * 60 * 60_000;
+
 export interface UploadSweep {
-  /** Stored files whose (owner, sha256) has no document row. */
+  /** Stored files whose (owner, sha256) has no document row, set aside. */
   readonly orphans: number;
+  /** Set-aside files whose row is there after all, put back. */
+  readonly restored: number;
+  /** Set-aside files that waited `ORPHAN_KEEP_MS` for a row, deleted. */
+  readonly deleted: number;
+  /** Files of owners this database does not have, left alone. */
+  readonly foreign: number;
   /** `.incoming/*` and `*.tmp-*` left by a crash or a cut connection. */
   readonly partials: number;
   /** Files looked at. */
@@ -98,7 +123,7 @@ export interface UploadSweep {
 }
 
 /**
- * Removes what no row accounts for, once it is older than `graceMs`.
+ * Clears what no row accounts for, once it is older than `graceMs`.
  *
  * A file can outlive its row's absence in three ways, none of which the
  * request that wrote it can clean up: the process dies between the rename and
@@ -106,23 +131,35 @@ export interface UploadSweep {
  * connection drops mid-stream after multer stopped watching. The grace (10
  * minutes by default, uploads take milliseconds between write and insert)
  * keeps a sweep from deleting a file whose row is being written right now.
- * `known(ownerId, shas)` answers which of those sha256s have a row; it is
- * the only thing the sweep asks the database.
+ * `known(ownerId, shas)` answers which of those sha256s have a row, or null
+ * when there is no such owner; it is the only thing the sweep asks the database.
+ *
+ * "No row" can also mean the wrong database: an empty one, a throwaway one, one
+ * restored from an old backup. The files are the only copy of what people
+ * uploaded, so the sweep never deletes one on that answer alone:
+ *
+ * - An owner the database does not have is somebody else's library. Accounts are
+ *   never deleted here, so this is never an ordinary leftover. Nothing is touched.
+ * - Any other file with no row is moved to `.orphans/`. It goes back by itself when
+ *   its row appears, and is deleted after 30 days without one.
  */
 export async function sweepUploads(
   uploadDir: string,
-  known: (ownerId: string, sha256s: readonly string[]) => Promise<ReadonlySet<string>>,
+  known: (ownerId: string, sha256s: readonly string[]) => Promise<ReadonlySet<string> | null>,
   { graceMs = 10 * 60_000, now = Date.now() }: { graceMs?: number; now?: number } = {},
 ): Promise<UploadSweep> {
   if (!isAbsolute(uploadDir))
     throw new Error(`UPLOAD_DIR must be an absolute path, got ${uploadDir}`);
   let orphans = 0;
+  let restored = 0;
+  let deleted = 0;
+  let foreign = 0;
   let partials = 0;
   let scanned = 0;
-  const old = async (path: string) => {
+  const old = async (path: string, ms = graceMs) => {
     try {
       const stat = await lstat(path);
-      return stat.isFile() && now - stat.mtimeMs > graceMs;
+      return stat.isFile() && now - stat.mtimeMs > ms;
     } catch {
       return false;
     }
@@ -135,6 +172,38 @@ export async function sweepUploads(
       throw error;
     }
   };
+  /** False when the file is gone: its document was deleted meanwhile. */
+  const move = async (from: string, toDir: string, sha: string) => {
+    await mkdir(toDir, { recursive: true });
+    try {
+      // The clock of the 30 days, and before the rename: a crash in between leaves a
+      // file that only looks new.
+      await utimes(from, now / 1000, now / 1000);
+      await rename(from, join(toDir, sha));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    }
+  };
+
+  for (const entry of await list(join(uploadDir, ORPHANS_DIR))) {
+    if (!entry.isDirectory() || !OWNER.test(entry.name)) continue;
+    const dir = join(uploadDir, ORPHANS_DIR, entry.name);
+    const shas = (await list(dir)).map((file) => file.name).filter((name) => SHA256.test(name));
+    if (shas.length === 0) continue;
+    const live = await known(entry.name, shas);
+    if (live === null) continue;
+    for (const sha of shas) {
+      if (live.has(sha)) {
+        if (await move(join(dir, sha), join(uploadDir, entry.name), sha)) restored += 1;
+      } else if (await old(join(dir, sha), ORPHAN_KEEP_MS)) {
+        await rm(join(dir, sha), { force: true });
+        deleted += 1;
+      }
+    }
+  }
+
   for (const entry of await list(uploadDir)) {
     const dir = join(uploadDir, entry.name);
     if (entry.name === INCOMING_DIR && entry.isDirectory()) {
@@ -163,16 +232,19 @@ export async function sweepUploads(
     }
     if (candidates.length === 0) continue;
     const live = await known(entry.name, candidates);
+    if (live === null) {
+      foreign += candidates.length;
+      continue;
+    }
     for (const sha of candidates) {
       if (live.has(sha)) continue;
       // Re-checked against the clock: an upload of these bytes since the scan
       // renamed a fresh file onto this name, and its row may be one insert away.
       if (!(await old(join(dir, sha)))) continue;
-      await rm(join(dir, sha), { force: true });
-      orphans += 1;
+      if (await move(join(dir, sha), join(uploadDir, ORPHANS_DIR, entry.name), sha)) orphans += 1;
     }
   }
-  return { orphans, partials, scanned };
+  return { orphans, restored, deleted, foreign, partials, scanned };
 }
 
 /** The bytes, or null when the file is not there. */
@@ -216,13 +288,17 @@ export async function openStoredFile(
   }
 }
 
-/** Remove the file; a file already gone is not an error. */
+/**
+ * Remove the file; a file already gone is not an error. The set-aside copy goes
+ * second: a sweep that saw the row gone first may be moving the file right now.
+ */
 export async function removeStoredFile(
   uploadDir: string,
   ownerId: string,
   sha256: string,
 ): Promise<void> {
   await rm(storedFilePath(uploadDir, ownerId, sha256), { force: true });
+  await rm(storedFilePath(join(uploadDir, ORPHANS_DIR), ownerId, sha256), { force: true });
 }
 
 /**

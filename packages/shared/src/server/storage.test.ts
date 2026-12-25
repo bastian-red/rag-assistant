@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   INCOMING_DIR,
+  ORPHANS_DIR,
   adoptIncomingFile,
   incomingFilePath,
   openStoredFile,
@@ -121,13 +122,17 @@ describe('sweepUploads', () => {
     const t = new Date(NOW - ms);
     await utimes(path, t, t);
   };
+  const NOTHING = { orphans: 0, restored: 0, deleted: 0, foreign: 0, partials: 0, scanned: 0 };
+  const DAY = 24 * 60 * 60_000;
+  const sweepAt = (ms: number, known: ReadonlySet<string> | null) =>
+    sweepUploads(dir, () => Promise.resolve(known), { graceMs: GRACE, now: NOW + ms });
   const put = async (owner: string, text: string, ms: number) => {
     const { path, sha256 } = await writeStoredFile(dir, owner, new TextEncoder().encode(text));
     await age(path, ms);
     return sha256;
   };
 
-  it('removes old files with no row and old partials, and keeps everything else', async () => {
+  it('sets aside old files with no row, removes old partials, and keeps everything else', async () => {
     const live = await put(OWNER, 'live', GRACE * 3);
     const orphan = await put(OWNER, 'orphan', GRACE * 3);
     const fresh = await put(OWNER, 'fresh orphan', GRACE / 2);
@@ -154,7 +159,8 @@ describe('sweepUploads', () => {
       { graceMs: GRACE, now: NOW },
     );
 
-    expect(result).toEqual({ orphans: 1, partials: 2, scanned: 7 });
+    expect(result).toEqual({ ...NOTHING, orphans: 1, partials: 2, scanned: 7 });
+    expect(await readdir(join(dir, ORPHANS_DIR, OWNER))).toEqual([orphan]);
     expect((await readdir(join(dir, OWNER))).sort()).toEqual([fresh, live].sort());
     expect(await readdir(join(dir, OTHER))).toEqual([theirs]);
     expect(await readdir(join(dir, INCOMING_DIR))).toEqual([stagedNow.split('/').at(-1)]);
@@ -169,6 +175,42 @@ describe('sweepUploads', () => {
 
   it('is a no-op on a directory that does not exist yet', async () => {
     const result = await sweepUploads(join(dir, 'none'), () => Promise.resolve(new Set()));
-    expect(result).toEqual({ orphans: 0, partials: 0, scanned: 0 });
+    expect(result).toEqual(NOTHING);
+  });
+
+  it('never touches the files of an owner the database does not have', async () => {
+    const theirs = await put(OWNER, 'a library of another database', 400 * DAY);
+    expect(await sweepAt(0, null)).toEqual({ ...NOTHING, foreign: 1, scanned: 1 });
+    expect(await readdir(join(dir, OWNER))).toEqual([theirs]);
+
+    // Nor one that was set aside while the owner was still there.
+    await sweepAt(0, new Set());
+    expect(await sweepAt(400 * DAY, null)).toEqual(NOTHING);
+    expect(await readdir(join(dir, ORPHANS_DIR, OWNER))).toEqual([theirs]);
+  });
+
+  it('puts a set-aside file back when its row is there again', async () => {
+    const bytes = new TextEncoder().encode('back');
+    const sha = await put(OWNER, 'back', 400 * DAY);
+    expect(await sweepAt(0, new Set())).toMatchObject({ orphans: 1, deleted: 0 });
+    expect(await readStoredFile(dir, OWNER, sha)).toBeNull();
+    expect(await sweepAt(DAY, new Set([sha]))).toMatchObject({ restored: 1, orphans: 0 });
+    expect(await readStoredFile(dir, OWNER, sha)).toEqual(Buffer.from(bytes));
+  });
+
+  it('deletes a set-aside file only after 30 days without a row', async () => {
+    const sha = await put(OWNER, 'orphan', 400 * DAY);
+    await sweepAt(0, new Set());
+    expect(await sweepAt(29 * DAY, new Set())).toEqual(NOTHING);
+    expect(await readdir(join(dir, ORPHANS_DIR, OWNER))).toEqual([sha]);
+    expect(await sweepAt(31 * DAY, new Set())).toEqual({ ...NOTHING, deleted: 1 });
+    expect(await readdir(join(dir, ORPHANS_DIR, OWNER))).toEqual([]);
+  });
+
+  it('leaves no set-aside copy of a document its reader deleted', async () => {
+    const sha = await put(OWNER, 'deleted', DAY);
+    await sweepAt(0, new Set());
+    await removeStoredFile(dir, OWNER, sha);
+    expect(await readdir(join(dir, ORPHANS_DIR, OWNER))).toEqual([]);
   });
 });

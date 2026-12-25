@@ -21,6 +21,7 @@
     "db:deploy": "./scripts/with-env.sh turbo run migrate:deploy --filter=@rag/db",
     "db:seed": "./scripts/with-env.sh turbo run seed --filter=@rag/db",
     "db:drift": "./scripts/db-drift.sh",
+    "db:drift:self-test": "node scripts/db-drift.mjs --self-test",
     "db:seed-check": "./scripts/seed-check.sh",
     "env:contract": "node scripts/env-contract.mjs",
     "env:contract:self-test": "node scripts/env-contract.mjs --self-test",

@@ -15,6 +15,7 @@
  */
 import { Body, Controller, Param, Post, Res } from '@nestjs/common';
 import type { AnswerEvent } from '@rag/answer';
+import { loggableError } from '@rag/db';
 import {
   CHAT_STREAM_VERSION,
   NOT_FOUND_ANSWER,
@@ -137,7 +138,7 @@ export class ChatController {
         });
       } else if (outcome.status === 'FAILED') {
         if (outcome.failure?.code === 'internal') {
-          console.error('[chat] answer failed', outcome.failure.cause);
+          console.error('[chat] answer failed', loggableError(outcome.failure.cause));
         }
         write({
           event: 'error',
@@ -150,10 +151,12 @@ export class ChatController {
     } catch (error) {
       // `finish` failed (the database went away mid-answer): never leave the
       // row STREAMING, and never put the error's text on the wire.
-      console.error('[chat] could not store the answer', error);
+      console.error('[chat] could not store the answer', loggableError(error));
       await this.chat
         .abandon(begun, 'The answer could not be saved.')
-        .catch((again: unknown) => console.error('[chat] could not mark the answer failed', again));
+        .catch((again: unknown) =>
+          console.error('[chat] could not mark the answer failed', loggableError(again)),
+        );
       write({
         event: 'error',
         data: { code: 'internal', message: 'The answer could not be saved.' },

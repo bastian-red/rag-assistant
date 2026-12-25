@@ -56,7 +56,9 @@ function adapter(url: string | undefined): PrismaPg {
 export function createPrismaClient(options: ClientOptions = {}): PrismaClient {
   return new PrismaClient({
     adapter: adapter(options.url ?? process.env.DATABASE_URL),
-    log: options.logQueries === true ? ['query', 'warn', 'error'] : ['warn', 'error'],
+    // Not 'error': Prisma would print its own text, which can quote a document. Every
+    // error is also thrown, and the caller logs it with `loggableError`.
+    log: options.logQueries === true ? ['query', 'warn'] : ['warn'],
   });
 }
 

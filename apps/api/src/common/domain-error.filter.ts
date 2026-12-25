@@ -12,6 +12,7 @@
  * Every response carries `code`, so a client never has to match on prose. The
  * first time somebody improves the wording, a client that matched on it breaks.
  */
+import { loggableError } from '@rag/db';
 import { DomainError, HTTP_STATUS, codeForHttpStatus } from '@rag/shared';
 import {
   ArgumentsHost,
@@ -43,10 +44,11 @@ export class DomainErrorFilter implements ExceptionFilter {
       return;
     }
 
-    // Anything unmapped. The message is logged and a fixed sentence is sent: an
-    // unclassified error is by definition one nobody has read, so its text could
-    // be a connection string or a passage from somebody's private document.
-    console.error('[api] unhandled exception', exception);
+    // Anything unmapped. A fixed sentence is sent: an unclassified error is by
+    // definition one nobody has read, so its text could be a connection string or a
+    // passage from somebody's private document. The log gets the error, except that a
+    // database error is logged without its message, which can hold that passage too.
+    console.error('[api] unhandled exception', loggableError(exception));
     response
       .status(HttpStatus.INTERNAL_SERVER_ERROR)
       .json({ code: 'INTERNAL', message: 'Something went wrong on the server.' });

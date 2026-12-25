@@ -88,6 +88,12 @@ const steps = [
     required: true,
   },
   {
+    name: 'db drift (self-test)',
+    cmd: 'node',
+    args: ['scripts/db-drift.mjs', '--self-test'],
+    required: true,
+  },
+  {
     name: 'self-imports (self-test)',
     cmd: 'node',
     args: ['scripts/self-import.mjs', '--self-test'],

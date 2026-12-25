@@ -3,7 +3,7 @@
  * consumer, the start-up reconcile and the health server. `main.ts` runs it;
  * the crash test runs it in a child it can kill.
  */
-import { createPrismaClient, pingDatabase } from '@rag/db';
+import { createPrismaClient, databaseErrorSummary, pingDatabase } from '@rag/db';
 import { createOllama } from '@rag/llm';
 import { INGEST_QUEUE } from '@rag/shared';
 import { sweepUploads } from '@rag/shared/server';
@@ -51,6 +51,21 @@ export async function startIngest(
   });
   const queue = new Queue(INGEST_QUEUE, { connection: queueConnection });
   const sweep = async (when: string) => {
+    // Files no row names: a crash or a failed insert between the API's rename
+    // and its insert, or a staged upload whose connection died. Before the documents
+    // are queued, so a file that is put back is there when its document is read.
+    const files = await sweepUploads(config.uploadDir, (owner, shas) =>
+      knownUploads(prisma, owner, shas),
+    );
+    const done = [
+      [files.orphans, 'stored file(s) with no document set aside in .orphans/'],
+      [files.restored, 'set-aside file(s) put back, their documents are here again'],
+      [files.deleted, 'set-aside file(s) deleted after 30 days'],
+      [files.partials, 'partial upload(s) removed'],
+    ] as const;
+    for (const [count, what] of done) {
+      if (count > 0) log(`[ingest] ${String(count)} ${what}, ${when}`);
+    }
     // The space is read from the model server; when it is down, the stale
     // pass waits for the next sweep rather than guessing.
     const space = await ollama.embeddingSpace(config.embedModel).catch(() => null);
@@ -65,22 +80,20 @@ export async function startIngest(
         `[ingest] queued ${String(found.stale)} document(s) embedded in another space than ${space ?? ''}, found ${when}`,
       );
     }
-    // Files no row names: a crash or a failed insert between the API's rename
-    // and its insert, or a staged upload whose connection died.
-    const files = await sweepUploads(config.uploadDir, (owner, shas) =>
-      knownUploads(prisma, owner, shas),
-    );
-    if (files.orphans + files.partials > 0) {
-      log(
-        `[ingest] removed ${String(files.orphans)} stored file(s) with no document and ${String(files.partials)} partial upload(s), found ${when}`,
-      );
-    }
+    return files;
   };
-  await sweep('at start');
-  let sweeping: Promise<void> = Promise.resolve();
+  const { foreign } = await sweep('at start');
+  // Once, not every minute: nothing changes until somebody acts on it.
+  if (foreign > 0) {
+    log(
+      `[ingest] ${String(foreign)} stored file(s) belong to accounts this database does not have; left alone. Is DATABASE_URL the right one for ${config.uploadDir}?`,
+    );
+  }
+  let sweeping: Promise<unknown> = Promise.resolve();
   const timer = setInterval(() => {
     sweeping = sweep('on the periodic sweep').catch((error: unknown) => {
-      log(`[ingest] periodic sweep failed: ${error instanceof Error ? error.name : 'error'}`);
+      const name = error instanceof Error ? error.name : 'error';
+      log(`[ingest] periodic sweep failed: ${databaseErrorSummary(error) ?? name}`);
     });
   }, config.sweepMs);
   timer.unref();

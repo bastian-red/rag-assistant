@@ -27,7 +27,7 @@ import { z } from 'zod';
 
 import { LIMITS } from '../constants';
 import { chatUsageSchema } from './llm';
-import { idSchema, instantSchema } from './primitives';
+import { idSchema, instantSchema, NO_NUL } from './primitives';
 
 export const CHAT_STREAM_VERSION = 1;
 
@@ -44,7 +44,7 @@ export type CreateConversation = z.input<typeof createConversationSchema>;
 
 /** `POST /chat/:conversationId/messages`. */
 export const sendMessageSchema = z
-  .object({ content: z.string().trim().min(1).max(LIMITS.question) })
+  .object({ content: z.string().trim().min(1).max(LIMITS.question).regex(NO_NUL) })
   .strict();
 export type SendMessage = z.infer<typeof sendMessageSchema>;
 

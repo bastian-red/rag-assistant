@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { chunkDocument } from '@rag/chunker';
 import { healthSchema, ingestJobOptions, INGEST_QUEUE } from '@rag/shared';
-import { storedFilePath, writeStoredFile } from '@rag/shared/server';
+import { ORPHANS_DIR, storedFilePath, writeStoredFile } from '@rag/shared/server';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -57,8 +57,11 @@ afterAll(async () => {
   await closeSupport();
 });
 
-async function start(overrides: Partial<typeof config> = {}): Promise<RunningIngest> {
-  const r = await startIngest({ ...config, port: 0, ...overrides }, quiet);
+async function start(
+  overrides: Partial<typeof config> = {},
+  log: (line: string) => void = quiet,
+): Promise<RunningIngest> {
+  const r = await startIngest({ ...config, port: 0, ...overrides }, log);
   running.push(r);
   return r;
 }
@@ -170,7 +173,7 @@ describe('stored files no row names', () => {
     await utimes(path, old, old);
   };
 
-  it('are removed by the sweep once past the grace, and a document’s own file is kept', async () => {
+  it('are set aside by the sweep once past the grace, and put back when their row appears', async () => {
     const person = await newPerson('orphan');
     const job = await addDocument(person, 'kept.md', encode(longMarkdown(1)));
     const keptPath = storedFilePath(config.uploadDir, person.id, job.sha256);
@@ -181,10 +184,52 @@ describe('stored files no row names', () => {
     const fresh = await writeStoredFile(config.uploadDir, person.id, encode('# Row on its way\n'));
 
     await start({ sweepMs: 1_000 });
-    await eventually('the orphan to be removed', async () => !(await exists(orphan.path)));
+    await eventually('the orphan to be set aside', async () => !(await exists(orphan.path)));
+    const aside = storedFilePath(join(config.uploadDir, ORPHANS_DIR), person.id, orphan.sha256);
+    expect(await exists(aside)).toBe(true);
     expect(await exists(keptPath)).toBe(true);
     // Inside the grace: an upload between its rename and its insert.
     expect(await exists(fresh.path)).toBe(true);
+
+    // The row is there again, as when the right database comes back.
+    await addDocument(person, 'late.md', encode('# No row\n'), { store: false });
+    await eventually('the file to be put back', () => exists(orphan.path));
+    expect(await exists(aside)).toBe(false);
+  });
+
+  it('are left alone when the database does not have their owner, and the log says so', async () => {
+    const stranger = 'cstranger00000000000000000';
+    const theirs = await writeStoredFile(config.uploadDir, stranger, encode('# Not from here\n'));
+    await age(theirs.path);
+    const lines: string[] = [];
+    await start({ sweepMs: 1_000 }, (line) => lines.push(line));
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(await exists(theirs.path)).toBe(true);
+    expect(lines.filter((line) => line.includes('Is DATABASE_URL the right one'))).toHaveLength(1);
+  });
+});
+
+describe('a database error in a job', () => {
+  it('is logged by its codes, never with the passage Postgres quotes', async () => {
+    const person = await newPerson('refused');
+    const job = await addDocument(person, 'r.md', encode('# Lease\n\nIt ends in March.'));
+    await db.$executeRaw`
+      CREATE FUNCTION refuse_chunk() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'refused: %', NEW.text; END $$`;
+    await db.$executeRaw`
+      CREATE TRIGGER refuse_chunk BEFORE INSERT ON chunks
+      FOR EACH ROW EXECUTE FUNCTION refuse_chunk()`;
+    const lines: string[] = [];
+    try {
+      await start({}, (line) => lines.push(line));
+      const line = await eventually('the failure', () =>
+        Promise.resolve(lines.find((l) => l.includes(`${job.documentId} attempt 1 failed`))),
+      );
+      expect(line).toContain('sqlstate=P0001');
+      expect(lines.join('\n')).not.toContain('March');
+    } finally {
+      await db.$executeRaw`DROP FUNCTION refuse_chunk() CASCADE`;
+    }
   });
 });
 
