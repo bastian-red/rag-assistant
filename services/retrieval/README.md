@@ -51,7 +51,8 @@ Both searches filter inside the SQL, never on their result:
   `@rag/citations`).
 - **Custom plans, always.** A prepared statement re-run with new parameters switches to a generic
   plan, which cannot use HNSW for `ORDER BY embedding <=> $1`: 6 ms inside Postgres, 657 ms from
-  the client, until `plan_cache_mode = force_custom_plan`.
+  the client, until `plan_cache_mode = force_custom_plan`. The `pg` driver under Prisma 7 names no
+  statement, so Postgres plans each one afresh anyway; the setting keeps that true if it ever does.
 - **Vectors stay in the row** (migration `20261105120000_chunk_inline_storage`): a chunk row is over
   2 KB, so vectors had been TOASTed and every distance read the TOAST table.
 

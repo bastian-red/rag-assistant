@@ -25,6 +25,8 @@ describe('POST /conversations', () => {
       title: UNTITLED,
       collectionId: null,
     });
+    const noBody = await call(h, 'POST', '/conversations', { user });
+    expect(noBody.status).toBe(201);
 
     const shelf = await call<{ id: string }>(h, 'POST', '/collections', {
       user,

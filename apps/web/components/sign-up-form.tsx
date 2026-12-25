@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import type { AuthFormState } from '../app/(auth)/actions';
+import { keepFields } from '../lib/submit-form';
 
 interface SignUpFormProps {
   readonly action: (previous: AuthFormState, form: FormData) => Promise<AuthFormState>;
@@ -17,7 +18,7 @@ export function SignUpForm({ action }: SignUpFormProps) {
   const [state, formAction, pending] = useActionState(action, { error: null });
 
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={keepFields(formAction)}>
       <label className="field">
         <span>Name</span>
         <input

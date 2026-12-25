@@ -23,7 +23,12 @@
  * fixed sentence plus the field NAMES, which is enough for a form to highlight what to fix and carries
  * none of the values.
  */
-import { BadRequestException, Injectable, type PipeTransform } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  type ArgumentMetadata,
+  type PipeTransform,
+} from '@nestjs/common';
 import type { ZodType } from 'zod';
 
 /** The response body a failed parse produces. Exported so the filter and the tests share it. */
@@ -66,8 +71,11 @@ export function fieldsOf(issues: readonly { path: readonly PropertyKey[] }[]): s
 export class ZodPipe<Out> implements PipeTransform<unknown, Out> {
   constructor(private readonly schema: ZodType<Out, unknown>) {}
 
-  transform(value: unknown): Out {
-    const parsed = this.schema.safeParse(value);
+  transform(value: unknown, metadata?: ArgumentMetadata): Out {
+    // Express 5 leaves the body undefined when a request has none. Read as an empty
+    // object, the answer still names the fields that are missing.
+    const input = metadata?.type === 'body' ? (value ?? {}) : value;
+    const parsed = this.schema.safeParse(input);
     if (parsed.success) return parsed.data;
     throw new BadRequestException(invalidBody(fieldsOf(parsed.error.issues)));
   }

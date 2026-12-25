@@ -1,17 +1,15 @@
 /**
  * The names Postgres will use when it refuses a write. Catch blocks match on
- * these, never on message text.
+ * these through `errors.ts`, never on the wording around them.
  *
  * `constraints.test.ts` fails if a name exported here does not appear in a
  * migration, so a renamed index cannot leave a catch block matching nothing.
  */
 
-export const PRISMA_UNIQUE_VIOLATION = 'P2002';
-export const PRISMA_FOREIGN_KEY_VIOLATION = 'P2003';
+/** A write that expected a row and found none. The one code Prisma raises by itself. */
 export const PRISMA_NOT_FOUND = 'P2025';
-/** `$executeRaw` / `$queryRaw` failed; the SQLSTATE is in `meta.code`. */
-export const PRISMA_RAW_QUERY_FAILED = 'P2010';
 
+// --- SQLSTATE -----------------------------------------------------------------
 export const PG_UNIQUE_VIOLATION = '23505';
 export const PG_FOREIGN_KEY_VIOLATION = '23503';
 export const PG_CHECK_VIOLATION = '23514';
@@ -38,16 +36,6 @@ export const UNIQUE_INDEXES = Object.freeze({
   CITATION_MARKER_UNIQUE,
   TRACE_MESSAGE_UNIQUE,
   ONE_STREAMING_ANSWER,
-});
-
-export const UNIQUE_INDEX_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [USER_EMAIL_UNIQUE]: Object.freeze(['email']),
-  [COLLECTION_NAME_UNIQUE]: Object.freeze(['owner_id', 'name']),
-  [DOCUMENT_SHA256_UNIQUE]: Object.freeze(['owner_id', 'sha256']),
-  [CHUNK_ORD_UNIQUE]: Object.freeze(['document_id', 'ord']),
-  [CITATION_MARKER_UNIQUE]: Object.freeze(['message_id', 'marker']),
-  [TRACE_MESSAGE_UNIQUE]: Object.freeze(['message_id']),
-  [ONE_STREAMING_ANSWER]: Object.freeze(['conversation_id']),
 });
 
 // --- same-owner composite foreign keys ------------------------------------

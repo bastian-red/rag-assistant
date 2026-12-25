@@ -75,11 +75,11 @@ done
 
 echo "integration: database ${DATABASE_URL%%\?*}, redis ${REDIS_URL}, models ${OLLAMA_URL} (fake)"
 pnpm --filter @rag/db exec node -e "
-  const { PrismaClient } = require('./generated/client');
+  const { createPrismaClient } = require('./dist');
   const url = new URL(process.env.DATABASE_URL);
   const name = url.pathname.slice(1);
   url.pathname = '/postgres';
-  const admin = new PrismaClient({ datasources: { db: { url: url.toString() } } });
+  const admin = createPrismaClient({ url: url.toString() });
   admin.\$queryRawUnsafe('SELECT 1 FROM pg_database WHERE datname = \$1', name)
     .then((rows) => rows.length === 0 ? admin.\$executeRawUnsafe('CREATE DATABASE \"' + name + '\"') : null)
     .finally(() => admin.\$disconnect());
@@ -97,8 +97,8 @@ node scripts/db-drift.mjs
 # run after run. Counted around each phase, so the message names the phase.
 count_users() {
   pnpm --silent --filter @rag/db exec node -e "
-    const { PrismaClient } = require('./generated/client');
-    const db = new PrismaClient();
+    const { createPrismaClient } = require('./dist');
+    const db = createPrismaClient();
     db.user.count().then((n) => console.log(n)).finally(() => db.\$disconnect());
   "
 }
@@ -113,21 +113,21 @@ pnpm --filter @rag/db exec tsx prisma/seed.mts >/dev/null
 if phase db; then
   echo "integration: database guarantees"
   before=$(count_users)
-  pnpm --filter @rag/db exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @rag/db exec vitest run --config vitest.integration.config.mts
   leftovers database "$before" "$(count_users)"
 fi
 
 if phase ingest; then
   echo "integration: ingest worker"
   before=$(count_users)
-  pnpm --filter @rag/ingest exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @rag/ingest exec vitest run --config vitest.integration.config.mts
   leftovers ingest "$before" "$(count_users)"
 fi
 
 if phase retrieval; then
   echo "integration: retrieval"
   before=$(count_users)
-  pnpm --filter @rag/retrieval exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @rag/retrieval exec vitest run --config vitest.integration.config.mts
   leftovers retrieval "$before" "$(count_users)"
 fi
 
@@ -142,9 +142,9 @@ if phase api; then
   echo "integration: API"
   before=$(count_users)
   if [[ $# -gt 0 ]]; then
-    pnpm --filter @rag/api exec vitest run --config vitest.integration.config.ts "$@"
+    pnpm --filter @rag/api exec vitest run --config vitest.integration.config.mts "$@"
   else
-    pnpm --filter @rag/api exec vitest run --config vitest.integration.config.ts
+    pnpm --filter @rag/api exec vitest run --config vitest.integration.config.mts
   fi
   leftovers API "$before" "$(count_users)"
 fi

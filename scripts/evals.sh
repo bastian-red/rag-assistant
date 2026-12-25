@@ -56,11 +56,11 @@ node scripts/check-models.mjs "${check[@]}" || {
 
 echo "evals: database ${DATABASE_URL%%\?*}, uploads ${UPLOAD_DIR}, models ${OLLAMA_URL}"
 pnpm --filter @rag/db exec node -e "
-  const { PrismaClient } = require('./generated/client');
+  const { createPrismaClient } = require('./dist');
   const url = new URL(process.env.DATABASE_URL);
   const name = url.pathname.slice(1);
   url.pathname = '/postgres';
-  const admin = new PrismaClient({ datasources: { db: { url: url.toString() } } });
+  const admin = createPrismaClient({ url: url.toString() });
   admin.\$queryRawUnsafe('SELECT 1 FROM pg_database WHERE datname = \$1', name)
     .then((rows) => rows.length === 0 ? admin.\$executeRawUnsafe('CREATE DATABASE \"' + name + '\"') : null)
     .finally(() => admin.\$disconnect());

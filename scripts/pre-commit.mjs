@@ -121,7 +121,14 @@ const steps = [
     // local lane and go red on CI for formatting alone (009 did, 2026-10-28).
     name: 'prettier (format check, same globs as CI)',
     cmd: 'pnpm',
-    args: ['exec', 'prettier', '--check', '--log-level', 'warn', '**/*.{ts,tsx,js,cjs,mjs,json}'],
+    args: [
+      'exec',
+      'prettier',
+      '--check',
+      '--log-level',
+      'warn',
+      '**/*.{ts,tsx,mts,js,cjs,mjs,json}',
+    ],
     required: true,
   },
   {

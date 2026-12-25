@@ -60,6 +60,18 @@ describe('ZodPipe', () => {
     });
   });
 
+  it('names the missing fields when the request had no body at all', () => {
+    const pipe = new ZodPipe(z.object({ email: z.string(), password: z.string() }));
+    try {
+      pipe.transform(undefined, { type: 'body' });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as BadRequestException).getResponse()).toEqual(
+        invalidBody(['email', 'password']),
+      );
+    }
+  });
+
   /**
    * The property this pipe exists for. Zod quotes the offending input into its
    * message for a length rule, and in this product that input is a question

@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import type { AuthFormState } from '../app/(auth)/actions';
+import { keepFields } from '../lib/submit-form';
 
 interface AuthFormProps {
   readonly next: string;
@@ -21,7 +22,7 @@ export function AuthForm({ next, action }: AuthFormProps) {
   const [state, formAction, pending] = useActionState(action, { error: null });
 
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={keepFields(formAction)}>
       <input type="hidden" name="next" value={next} />
       <label className="field">
         <span>Email</span>

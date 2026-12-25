@@ -38,8 +38,10 @@ if (!url) {
 }
 
 const migrations = join(dbPackage, 'prisma', 'migrations');
-const { PrismaClient } = createRequire(import.meta.url)(join(dbPackage, 'generated', 'client'));
-const ledger = new PrismaClient({ datasources: { db: { url } } });
+const { createPrismaClient, HAND_WRITTEN_DIFF_OBJECTS } = createRequire(import.meta.url)(
+  join(dbPackage, 'dist', 'index.js'),
+);
+const ledger = createPrismaClient({ url });
 let applied;
 try {
   applied = await ledger.$queryRawUnsafe(
@@ -75,9 +77,9 @@ try {
       'prisma',
       'migrate',
       'diff',
-      '--from-url',
-      url,
-      '--to-schema-datamodel',
+      // DATABASE_URL, through packages/db/prisma.config.ts.
+      '--from-config-datasource',
+      '--to-schema',
       'prisma/schema.prisma',
       '--script',
     ],
@@ -93,9 +95,6 @@ try {
   process.exit(2);
 }
 
-const { HAND_WRITTEN_DIFF_OBJECTS } = createRequire(import.meta.url)(
-  join(dbPackage, 'dist', 'constraints.js'),
-);
 // Empty is legitimate (step 1 has no hand-written objects yet); missing is not:
 // a renamed export would otherwise filter nothing and pass silently.
 if (!Array.isArray(HAND_WRITTEN_DIFF_OBJECTS)) {

@@ -66,7 +66,7 @@ jobs:
       - run: pnpm run scan:secrets
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm exec prettier --check "**/*.{ts,tsx,js,cjs,mjs,json}"
+      - run: pnpm exec prettier --check "**/*.{ts,tsx,mts,js,cjs,mjs,json}"
       # Runtime dependencies only, and only critical: a critical advisory in
       # anything that ships fails the build (next <=16.4.0 had two RCEs).
       - run: pnpm audit --prod --audit-level critical
@@ -87,8 +87,9 @@ jobs:
       - run: pnpm db:generate
       - run: pnpm test
       # Twice, the second time at UTC+14: a formatter or an hour bucket that
-      # assumed UTC passes the first run and fails here.
-      - run: pnpm test
+      # assumed UTC passes the first run and fails here. --force, because turbo
+      # does not hash TZ and would replay the first run from its cache.
+      - run: pnpm test --force
         env:
           TZ: Pacific/Kiritimati
 

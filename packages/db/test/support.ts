@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { createPrismaClient, type PrismaClient } from '../src/client';
 import { EMBEDDING_DIMENSIONS } from '../src/constraints';
-import { violatedConstraint, violatedUniqueIndex } from '../src/errors';
+import { isCheckViolation, isForeignKeyViolation, violatedUniqueIndex } from '../src/errors';
 
 const url = process.env.DATABASE_URL;
 // rag_it, or a throwaway rag_proof database a migration red proof made fresh.
@@ -46,11 +46,11 @@ export async function refused(write: Promise<unknown>): Promise<unknown> {
   throw new Error('the write was accepted; the database should have refused it');
 }
 
-/** Whether `error` names `constraint`, through either Prisma vocabulary. */
+/** Whether `error` is a violation of `constraint`, whatever kind of constraint it is. */
 export function names(error: unknown, constraint: string): boolean {
-  if (violatedConstraint(error, constraint) || violatedUniqueIndex(error, constraint)) return true;
-  const meta = (error as { meta?: { field_name?: unknown } }).meta;
-  return typeof meta?.field_name === 'string' && meta.field_name.includes(constraint);
+  return [violatedUniqueIndex, isCheckViolation, isForeignKeyViolation].some((violated) =>
+    violated(error, constraint),
+  );
 }
 
 // --- the library ---------------------------------------------------------------

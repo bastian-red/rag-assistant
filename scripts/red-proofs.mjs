@@ -271,17 +271,17 @@ const PROOFS = [
     suite: ['integration', 'collections'],
   },
   {
-    name: 'a raw query failure read as its Prisma code, not its SQLSTATE',
+    name: 'a database error read as its Prisma code, not its SQLSTATE',
     file: 'packages/db/src/errors.ts',
-    from: "if (code === PRISMA_RAW_QUERY_FAILED && typeof meta?.code === 'string') return meta.code;",
-    to: '',
+    from: 'code: driver?.originalCode ?? e?.code,',
+    to: 'code: e?.code,',
     suite: ['unit', '@rag/db'],
   },
   {
-    name: 'a raw unique violation matched by name only',
+    name: 'any unique violation taken for the one asked about',
     file: 'packages/db/src/errors.ts',
-    from: '.meta?.target ?? keyColumns(error);',
-    to: '.meta?.target;',
+    from: 'return violates(error, PG_UNIQUE_VIOLATION, name);',
+    to: 'return violates(error, PG_UNIQUE_VIOLATION);',
     suite: ['unit', '@rag/db'],
   },
   {
@@ -575,8 +575,8 @@ const PROOFS = [
   {
     name: 'the searches run on generic plans',
     file: 'services/retrieval/src/search.ts',
-    from: '    await tx.$executeRawUnsafe(`SET LOCAL plan_cache_mode = force_custom_plan`);\n',
-    to: '',
+    from: 'SET LOCAL plan_cache_mode = force_custom_plan',
+    to: 'SET LOCAL plan_cache_mode = force_generic_plan',
     suite: ['integration', undefined, 'bench'],
   },
   {
@@ -800,6 +800,55 @@ const PROOFS = [
     suite: ['unit', '@rag/evals'],
   },
   {
+    name: 'database session left in the time zone of the server',
+    file: 'packages/db/src/client.ts',
+    from: "      options: '-c TimeZone=UTC',\n",
+    to: '',
+    suite: ['integration', undefined, 'db'],
+  },
+  {
+    name: 'connection_limit in the database URL ignored',
+    file: 'packages/db/src/client.ts',
+    from: '      ...(limit > 0 && { max: limit }),\n',
+    to: '',
+    suite: ['integration', undefined, 'db'],
+  },
+  {
+    name: 'schema in the database URL ignored',
+    file: 'packages/db/src/client.ts',
+    from: "{ schema: params.get('schema') ?? undefined },",
+    to: '{},',
+    suite: ['integration', undefined, 'db'],
+  },
+  {
+    name: 'api starts with no database',
+    file: 'apps/api/src/infra/prisma.service.ts',
+    from: 'await this.ping();',
+    to: 'await this.client.$connect();',
+    suite: ['integration', 'boot'],
+  },
+  {
+    name: 'ingest worker starts with no database',
+    file: 'services/ingest/src/app.ts',
+    from: 'await pingDatabase(prisma);',
+    to: 'void pingDatabase;\n  await prisma.$connect();',
+    suite: ['integration', undefined, 'ingest'],
+  },
+  {
+    name: 'a request with no body is refused without naming its fields',
+    file: 'apps/api/src/common/zod.pipe.ts',
+    from: "metadata?.type === 'body' ? (value ?? {}) : value;",
+    to: 'value;',
+    suite: ['unit', '@rag/api'],
+  },
+  {
+    name: 'a refused form loses what was typed',
+    file: 'apps/web/lib/submit-form.ts',
+    from: '    event.preventDefault();',
+    to: '    if (event.type) return;',
+    suite: ['e2e', 'tests/form-errors.spec.ts'],
+  },
+  {
     name: 'answer prompt example cites once at the end',
     file: 'services/answer/src/prompt.ts',
     from: 'opens at 9:00 [S2].',
@@ -858,10 +907,10 @@ function databaseUrl(name) {
 function dropDatabase(name) {
   if (!/^rag_proof[a-z_]*$/u.test(name)) throw new Error(`refusing to drop ${name}`);
   const script = `
-    const { PrismaClient } = require('./generated/client');
+    const { createPrismaClient } = require('./dist');
     const url = new URL(process.env.TARGET);
     url.pathname = '/postgres';
-    const admin = new PrismaClient({ datasources: { db: { url: url.toString() } } });
+    const admin = createPrismaClient({ url: url.toString() });
     admin.$executeRawUnsafe('DROP DATABASE IF EXISTS "${name}" WITH (FORCE)').finally(() => admin.$disconnect());`;
   const result = spawnSync('pnpm', ['--filter', '@rag/db', 'exec', 'node', '-e', script], {
     cwd: ROOT,

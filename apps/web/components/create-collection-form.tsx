@@ -4,6 +4,7 @@ import { LIMITS } from '@rag/shared/constants';
 import { useActionState } from 'react';
 
 import type { FormState } from '../app/library-actions';
+import { keepFields } from '../lib/submit-form';
 
 interface Props {
   readonly action: (previous: FormState, form: FormData) => Promise<FormState>;
@@ -13,7 +14,7 @@ interface Props {
 export function CreateCollectionForm({ action }: Props) {
   const [state, formAction, pending] = useActionState(action, { error: null });
   return (
-    <form action={formAction} className="inline-form">
+    <form action={formAction} onSubmit={keepFields(formAction)} className="inline-form">
       <label className="field">
         <span>New collection</span>
         <input

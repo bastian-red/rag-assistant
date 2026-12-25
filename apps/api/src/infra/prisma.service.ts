@@ -1,12 +1,12 @@
 /**
  * The database connection, owned by the Nest lifecycle.
  *
- * One client per process, connected at boot and returned on shutdown
+ * One client per process, checked at boot and returned on shutdown
  * (`main.ts` enables the hooks). Feature services take this and nothing else;
  * none of them constructs a client of its own, so the pool size is one decision.
  */
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { createPrismaClient, type PrismaClient } from '@rag/db';
+import { createPrismaClient, pingDatabase, type PrismaClient } from '@rag/db';
 
 import { API_CONFIG, type ApiConfig } from '../config/config';
 
@@ -20,11 +20,12 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   /** A real round trip: a pool that believes it is connected can still be talking to nobody. */
   async ping(): Promise<void> {
-    await this.client.$queryRaw`SELECT 1`;
+    await pingDatabase(this.client);
   }
 
+  /** Without a database the process stops here and says why, not on the first request. */
   async onModuleInit(): Promise<void> {
-    await this.client.$connect();
+    await this.ping();
   }
 
   async onModuleDestroy(): Promise<void> {

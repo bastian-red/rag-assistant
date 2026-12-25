@@ -18,7 +18,7 @@
 import { createServer, type Server } from 'node:http';
 
 import type { Ollama } from '@rag/llm';
-import type { PrismaClient } from '@rag/db';
+import { pingDatabase, type PrismaClient } from '@rag/db';
 import { healthSchema, type Health, type HealthCheck } from '@rag/shared';
 import { describeError, probeUploadDir } from '@rag/shared/server';
 import type { Redis } from 'ioredis';
@@ -51,7 +51,7 @@ export function healthReporter(deps: HealthDeps): () => Promise<Health> {
   return async () => {
     const checks = await Promise.all([
       timed('postgres', async () => {
-        await deps.prisma.$queryRaw`SELECT 1`;
+        await pingDatabase(deps.prisma);
         return null;
       }),
       timed('redis', async () => {

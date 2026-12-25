@@ -71,6 +71,12 @@ describe('POST /auth/sign-in', () => {
   });
 });
 
+it('names the missing fields when the request has no body', async () => {
+  const signIn = await call(h, 'POST', '/auth/sign-in');
+  expect(signIn.status).toBe(400);
+  expect(signIn.body).toMatchObject({ code: 'INVALID', fields: ['email', 'password'] });
+});
+
 describe('POST /auth/sign-up', () => {
   const made: string[] = [];
   afterAll(async () => {

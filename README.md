@@ -352,6 +352,7 @@ cp .env.example .env
 sed -i "s|^AUTH_SECRET=|AUTH_SECRET=$(openssl rand -base64 32)|" .env
 docker compose -f infra/docker-compose.yml up -d     # Postgres (pgvector) :5445, Redis :6391
 ./scripts/ollama-setup.sh                             # Ollama, user-local, no sudo; pulls both models
+pnpm db:generate                                      # the Prisma client
 pnpm db:deploy && pnpm db:seed
 pnpm dev                                              # web :3600, api :4600, ingest :4500
 ```

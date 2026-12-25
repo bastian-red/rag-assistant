@@ -84,6 +84,7 @@ function nameOf(code) {
 const EXTENSIONS = new Set([
   '.ts',
   '.tsx',
+  '.mts',
   '.js',
   '.jsx',
   '.mjs',

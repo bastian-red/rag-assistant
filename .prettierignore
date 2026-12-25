@@ -1,7 +1,7 @@
 # Generated, and rewritten by Next on every build in Next's own style. Formatting it
 # here only makes `prettier --check` fail on the next `next build`.
 apps/web/next-env.d.ts
-packages/db/generated/
+packages/db/src/generated/
 e2e/demo-shots/
 # The seed corpus is fixture data: the seed keys each document by its sha256,
 # so reformatting a file makes the seed add a second copy of it.

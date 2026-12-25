@@ -16,7 +16,7 @@ import type { NextConfig } from 'next';
  * client component: `@rag/shared/server` is imported in files that start with
  * `import 'server-only'`, and the build fails if a client component reaches one.
  *
- * `agentRules: false`: since 16.4, `next dev` writes an `AGENTS.md` beside this
+ * `agentRules` and `agentUpgrade`, both off: since 16.4, `next dev` writes an `AGENTS.md` beside this
  * file on every start. The repo documents itself in its README; a generated
  * file that reappears after every delete would be committed by accident.
  */
@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   agentRules: false,
+  experimental: { agentUpgrade: false },
   turbopack: { root },
 };
 

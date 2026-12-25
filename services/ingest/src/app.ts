@@ -3,7 +3,7 @@
  * consumer, the start-up reconcile and the health server. `main.ts` runs it;
  * the crash test runs it in a child it can kill.
  */
-import { createPrismaClient } from '@rag/db';
+import { createPrismaClient, pingDatabase } from '@rag/db';
 import { createOllama } from '@rag/llm';
 import { INGEST_QUEUE } from '@rag/shared';
 import { sweepUploads } from '@rag/shared/server';
@@ -27,6 +27,8 @@ export async function startIngest(
   log: (line: string) => void = (line) => console.warn(line),
 ): Promise<RunningIngest> {
   const prisma = createPrismaClient({ url: config.databaseUrl });
+  // Before the queue opens: a worker with no database would take jobs and fail them.
+  await pingDatabase(prisma);
   // Two connections: BullMQ's consumer blocks on its own (and requires
   // `maxRetriesPerRequest: null`), and a publish must never queue behind it.
   const queueConnection = new Redis(config.redisUrl, { maxRetriesPerRequest: null });

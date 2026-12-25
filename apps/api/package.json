@@ -9,14 +9,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
     "db:setup": "cd node_modules/@rag/db && prisma migrate deploy && tsx prisma/seed.mts"
   },
   "dependencies": {
     "@nest-lab/throttler-storage-redis": "^1.2.0",
-    "@nestjs/common": "^11.2.14",
-    "@nestjs/core": "^11.2.14",
-    "@nestjs/platform-express": "^11.2.14",
+    "@nestjs/common": "^11.2.15",
+    "@nestjs/core": "^11.2.15",
+    "@nestjs/platform-express": "^11.2.15",
     "@nestjs/throttler": "^6.8.0",
     "@rag/answer": "workspace:*",
     "@rag/db": "workspace:*",
@@ -26,7 +26,7 @@
     "bullmq": "6.7.16",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.2",
-    "prisma": "^5.22.0",
+    "prisma": "^7.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "tsx": "^4.23.16",
@@ -35,7 +35,7 @@
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
     "@nestjs/schematics": "^11.1.0",
-    "@nestjs/testing": "^11.2.14",
+    "@nestjs/testing": "^11.2.15",
     "@rag/chunker": "workspace:*",
     "@rag/config": "workspace:*",
     "@swc/core": "^1.16.31",
@@ -45,6 +45,7 @@
     "@types/node": "^24.19.2",
     "typescript": "^5.6.3",
     "unplugin-swc": "^1.5.1",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

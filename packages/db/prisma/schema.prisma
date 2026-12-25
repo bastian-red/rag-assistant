@@ -24,13 +24,17 @@
 // migration is reviewed before it is applied.
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/client"
+  provider     = "prisma-client"
+  // TypeScript inside src/, so the package build compiles it like its own code and
+  // a production install (`pnpm deploy --prod`) copies it with the rest of dist/.
+  output       = "../src/generated"
+  moduleFormat = "cjs"
 }
 
+// The connection lives outside the schema: prisma.config.ts for the Prisma CLI and
+// `createPrismaClient()` in src/client.ts for the apps.
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 /// A person with a private library. There are no roles: the only
