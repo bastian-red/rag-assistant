@@ -3,9 +3,9 @@
  * uploaded and removes it when the document is deleted. The worker
  * (`services/ingest`) is the only consumer.
  *
- * Its own Redis connection: BullMQ requires `maxRetriesPerRequest: null` on
- * the connections it uses, which is the opposite of what the throttler's
- * connection wants (fail fast, `RedisService`).
+ * Its own Redis connection, because BullMQ closes the one it is given. It fails fast like
+ * the other: only a worker, which waits for jobs, needs `maxRetriesPerRequest: null`. With
+ * that here, an upload would wait for as long as Redis was away.
  */
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { ingestJobOptions, INGEST_QUEUE, type IngestJob } from '@rag/shared';
@@ -20,7 +20,14 @@ export class IngestQueueService implements OnModuleDestroy {
   private readonly queue: Queue;
 
   constructor(@Inject(API_CONFIG) config: ApiConfig) {
-    this.connection = new Redis(config.redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
+    this.connection = new Redis(config.redisUrl, {
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 1,
+      autoResendUnfulfilledCommands: false,
+      connectTimeout: 2_000,
+      commandTimeout: 1_000,
+      lazyConnect: true,
+    });
     this.connection.on('error', () => undefined); // RedisService logs the outage once
     this.queue = new Queue(INGEST_QUEUE, { connection: this.connection });
   }

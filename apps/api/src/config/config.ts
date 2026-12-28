@@ -62,6 +62,8 @@ export interface ApiConfig {
   embedModel: string;
   rateLimitGlobal: number;
   rateLimitAuth: number;
+  /** Sign-ins to one account, from anywhere, per fifteen minutes. */
+  rateLimitAccount: number;
   /** Uploads per minute per person, on top of the general budget. */
   rateLimitUpload: number;
   /** Questions per minute per person, on top of the general budget: each one runs the model. */
@@ -98,6 +100,7 @@ const ENV_NAMES: Record<string, string> = {
   embedModel: 'EMBED_MODEL',
   rateLimitGlobal: 'RATE_LIMIT_GLOBAL',
   rateLimitAuth: 'RATE_LIMIT_AUTH',
+  rateLimitAccount: 'RATE_LIMIT_ACCOUNT',
   rateLimitUpload: 'RATE_LIMIT_UPLOAD',
   rateLimitChat: 'RATE_LIMIT_CHAT',
   minSimilarity: 'RETRIEVAL_MIN_SIMILARITY',
@@ -126,6 +129,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     embedModel: modelRefSchema,
     rateLimitGlobal: positiveInt,
     rateLimitAuth: positiveInt,
+    rateLimitAccount: positiveInt.default(20),
     rateLimitUpload: positiveInt,
     rateLimitChat: positiveInt,
     // Empty means "the measured default". A cosine similarity is in [-1, 1];
@@ -166,6 +170,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     embedModel: env.EMBED_MODEL,
     rateLimitGlobal: env.RATE_LIMIT_GLOBAL,
     rateLimitAuth: env.RATE_LIMIT_AUTH,
+    rateLimitAccount: env.RATE_LIMIT_ACCOUNT,
     rateLimitUpload: env.RATE_LIMIT_UPLOAD,
     rateLimitChat: env.RATE_LIMIT_CHAT,
     minSimilarity: env.RETRIEVAL_MIN_SIMILARITY,

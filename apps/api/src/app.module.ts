@@ -31,7 +31,7 @@ import { DocumentsController } from './documents/documents.controller';
 import { DocumentsService } from './documents/documents.service';
 import { uploadStorage } from './documents/upload-storage';
 import { SessionGuard } from './common/session.guard';
-import { throttlers } from './common/throttle';
+import { FallbackThrottlerStorage, throttlers } from './common/throttle';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { InfraModule } from './infra/infra.module';
@@ -45,7 +45,8 @@ import { StatusController } from './status/status.controller';
       inject: [API_CONFIG, RedisService],
       useFactory: (config: ApiConfig, redis: RedisService) => ({
         throttlers: throttlers(config),
-        storage: new ThrottlerStorageRedisService(redis.client),
+        errorMessage: 'Too many requests. Wait a few minutes and try again.',
+        storage: new FallbackThrottlerStorage(new ThrottlerStorageRedisService(redis.client)),
       }),
     }),
     // Uploads stream to UPLOAD_DIR/.incoming instead of multer's default

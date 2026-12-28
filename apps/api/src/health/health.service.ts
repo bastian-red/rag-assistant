@@ -6,8 +6,8 @@
  * - **postgres** runs `SELECT 1`. A pool that believes it is connected to a
  *   server which closed the socket answers a liveness check perfectly and fails
  *   on the next query.
- * - **redis** sends `PING`. The throttler's storage is Redis (a dead one fails
- *   every request, not just a counter), and from build step 5 so is the
+ * - **redis** sends `PING`. The throttler counts there, and in this process while it
+ *   is away, and from build step 5 so is the
  *   ingest queue.
  * - **ollama** asks the model server for its model list. Reachable or not.
  * - **models** reads the same list for the configured chat and embedding

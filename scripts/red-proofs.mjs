@@ -44,15 +44,29 @@ const PROOFS = [
   {
     name: 'auth budget applied to every route',
     file: 'apps/api/src/common/throttle.ts',
-    from: "      skipIf: (context) => budgetOf(context) !== 'auth',\n",
+    from: "      skipIf: (context) => !['auth', 'sign-in'].includes(budgetOf(context) ?? ''),\n",
     to: '',
     suite: ['integration', 'auth'],
   },
   {
     name: 'anonymous rate-limit key holds the address in the clear',
     file: 'apps/api/src/common/throttle.ts',
-    from: "return `ip:${addressHash(secret, request.ip ?? 'unknown')}`;",
-    to: "return `ip:${request.ip ?? 'unknown'}`;",
+    from: "return `ip:${addressHash(secret, vouched ?? request.ip ?? 'unknown')}`;",
+    to: "return `ip:${vouched ?? request.ip ?? 'unknown'}`;",
+    suite: ['unit'],
+  },
+  {
+    name: 'sign-in is not counted against the account it is for',
+    file: 'apps/api/src/common/throttle.ts',
+    from: "      skipIf: (context) => budgetOf(context) !== 'sign-in',\n",
+    to: '      skipIf: () => true,\n',
+    suite: ['integration', 'auth'],
+  },
+  {
+    name: 'a Redis that hangs is asked again on every request',
+    file: 'apps/api/src/common/throttle.ts',
+    from: 'this.askAgainAt = Date.now() + ASK_AGAIN_MS;',
+    to: 'this.askAgainAt = 0;',
     suite: ['unit'],
   },
   {

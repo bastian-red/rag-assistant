@@ -33,16 +33,17 @@ async function main(): Promise<void> {
   // is a question. `boot.ts` says why 64 KB.
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT_BYTES });
 
-  // Anonymous budgets key on the client address, which the web app forwards in
-  // `x-forwarded-for`. One hop is trusted -- the web server -- and not more:
-  // trusting every hop means trusting a header the browser can set.
+  // For a proxy in front of this API, which is the one hop trusted: trusting every hop
+  // means trusting a header the browser can set. The web server does not use it, it signs
+  // the visitor's address (common/throttle.ts).
   app.set('trust proxy', 1);
 
   // Nest's default is to keep the process alive on SIGTERM. Enabling this is what
-  // makes `PrismaService.onModuleDestroy` and `RedisService.onModuleDestroy` run,
+  // makes `PrismaService.onModuleDestroy` and `RedisService.onApplicationShutdown` run,
   // so a restart returns its connections instead of leaving Postgres to time them
   // out.
-  app.enableShutdownHooks();
+  // It exits with 0. By default Nest sends itself the signal again, which reads as killed.
+  app.enableShutdownHooks([], { useProcessExit: true });
 
   await app.listen(config.port);
   console.warn(`[api] listening on :${String(config.port)}`);

@@ -14,3 +14,4 @@ export * from './address';
 
 export * from './storage';
 export * from './sniff';
+export * from './client-address';

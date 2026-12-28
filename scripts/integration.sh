@@ -32,6 +32,9 @@ esac
 phase() { [[ -z "$ONLY" || "$ONLY" == "$1" ]]; }
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
+# The documented sign-in budgets, whatever this machine's .env says: the tests count them.
+export RATE_LIMIT_AUTH=10
+export RATE_LIMIT_ACCOUNT=20
 
 BASE_DB="${DATABASE_URL:-postgresql://rag:rag@localhost:5445/rag?schema=public}"
 export DATABASE_URL="${INTEGRATION_DATABASE_URL:-${BASE_DB/\/rag\?/\/rag_it?}}"

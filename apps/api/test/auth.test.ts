@@ -2,7 +2,7 @@
  * Sign-in, the default-closed guard and the auth budget, against the real
  * graph.
  *
- * The budget runs at its DOCUMENTED value (RATE_LIMIT_AUTH, 5 a minute). The
+ * The budget runs at its DOCUMENTED value (RATE_LIMIT_AUTH, 10 a minute). The
  * negative half is the one that matters: `@nestjs/throttler` v6 runs every named
  * throttler on every route unless it is skipped, and a sibling project shipped
  * an auth budget that capped every route. So this proves the sign-in budget
@@ -23,7 +23,7 @@ afterAll(async () => {
   await h.close();
 });
 
-const AUTH_BUDGET = Number(process.env.RATE_LIMIT_AUTH ?? '5');
+const AUTH_BUDGET = Number(process.env.RATE_LIMIT_AUTH ?? '10');
 
 describe('POST /auth/sign-in', () => {
   it('answers the user, parsed by the contract the web app uses', async () => {
@@ -214,21 +214,21 @@ describe('the auth budget limits sign-in and nothing else', () => {
     const attempt = () =>
       call(h, 'POST', '/auth/sign-in', {
         address,
-        body: { email: 'nobody@rag.test', password: 'wrong-password' },
+        body: { email: `nobody-${address}@rag.test`, password: 'wrong-password' },
       });
     for (let i = 0; i < AUTH_BUDGET; i += 1) expect((await attempt()).status).toBe(400);
     expect((await attempt()).status).toBe(429);
 
     // A different address still has its own budget.
     const elsewhere = await call(h, 'POST', '/auth/sign-in', {
-      body: { email: 'nobody@rag.test', password: 'wrong-password' },
+      body: { email: `nobody-${address}@rag.test`, password: 'wrong-password' },
     });
     expect(elsewhere.status).toBe(400);
 
     // An ordinary route is NOT capped at the auth number. /health and /status
     // below skip every budget by decorator, so they cannot show this; /auth/me
     // carries no budget decorator at all, which is the route shape a leaked
-    // budget hits. Removing the auth `skipIf` turns the sixth call into a 429.
+    // budget hits. Removing the auth `skipIf` turns the eleventh call into a 429.
     const reader = await newUser(h.db, 'reader');
     for (let i = 0; i < AUTH_BUDGET + 3; i += 1) {
       expect((await call(h, 'GET', '/auth/me', { user: reader, address })).status).toBe(200);
@@ -239,5 +239,19 @@ describe('the auth budget limits sign-in and nothing else', () => {
       expect((await call(h, 'GET', '/health', { address })).status).toBe(200);
       expect((await call(h, 'GET', '/status', { address })).status).toBe(200);
     }
+  });
+});
+
+describe('the budget of one account', () => {
+  it('runs out whatever address the guesses come from, and leaves the next account alone', async () => {
+    const guess = async (email: string) =>
+      (await call(h, 'POST', '/auth/sign-in', { body: { email, password: 'not-the-password' } }))
+        .status;
+    const target = `target-${randomAddress()}@example.com`;
+    const statuses: number[] = [];
+    for (let n = 0; n < 21; n += 1) statuses.push(await guess(target));
+    expect(statuses).toEqual([...Array<number>(20).fill(400), 429]);
+    expect(await guess(target.toUpperCase())).toBe(429);
+    expect(await guess(`other-${randomAddress()}@example.com`)).toBe(400);
   });
 });

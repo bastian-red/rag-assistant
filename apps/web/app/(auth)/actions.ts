@@ -72,7 +72,7 @@ export async function signUpAction(
     await apiFetch(null, '/auth/sign-up', sessionUserSchema, { method: 'POST', body: parsed.data });
   } catch (error) {
     if (error instanceof ApiError && error.status === 429) {
-      return { error: 'Too many attempts from here. Wait a minute and try again.' };
+      return { error: 'Too many attempts from here. Wait a few minutes and try again.' };
     }
     if (error instanceof ApiError && error.status < 500) return { error: error.message };
     console.error('[web] sign-up could not be completed:', error);

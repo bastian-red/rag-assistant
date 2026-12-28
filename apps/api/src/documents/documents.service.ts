@@ -174,7 +174,7 @@ export class DocumentsService {
       if (winner === null) throw error;
       return { document: toView(winner), duplicate: true };
     }
-    await this.queue.enqueue({ documentId: row.id, ownerId, sha256 });
+    await this.enqueue(row.id, ownerId, sha256);
     return { document: toView(row), duplicate: false };
   }
 
@@ -195,8 +195,20 @@ export class DocumentsService {
       data: { status: 'QUEUED', error: null },
       select: DOCUMENT_SELECT,
     });
-    await this.queue.enqueue({ documentId: row.id, ownerId, sha256: existing.sha256 });
+    await this.enqueue(row.id, ownerId, existing.sha256);
     return { document: toView(row), duplicate: true };
+  }
+
+  /**
+   * Without the queue the document stays QUEUED and the upload still stands: the worker
+   * looks every minute for documents nobody asked it to read (reconcile).
+   */
+  private async enqueue(documentId: string, ownerId: string, sha256: string): Promise<void> {
+    try {
+      await this.queue.enqueue({ documentId, ownerId, sha256 });
+    } catch (error) {
+      console.error('[api] the ingest queue did not take a document:', (error as Error).message);
+    }
   }
 
   private findBySha(ownerId: string, sha256: string) {
