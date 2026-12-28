@@ -7,7 +7,7 @@
 # way it is). Run as many replicas as the model server can feed: BullMQ hands
 # each job to one of them, and a replica killed mid-job is picked up by another.
 
-FROM node:24.23.0-bookworm-slim AS base
+FROM node:24.24.0-bookworm-slim AS base
 # bookworm-slim ships neither of these. The Prisma CLI needs openssl for its schema
 # engine, and a TLS connection to Postgres needs the certificates.
 RUN apt-get update -qq \
@@ -53,7 +53,7 @@ RUN test -f /prod/ingest/node_modules/unpdf/package.json || \
   (echo "prod-deps: unpdf is missing after pnpm deploy." >&2 && exit 1)
 
 # --- runtime ---------------------------------------------------------------
-FROM node:24.23.0-bookworm-slim AS runtime
+FROM node:24.24.0-bookworm-slim AS runtime
 RUN apt-get update -qq \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
