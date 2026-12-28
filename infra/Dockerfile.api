@@ -5,7 +5,7 @@
 #
 # The same image serves every replica.
 
-FROM node:24.23.0-bookworm-slim AS base
+FROM node:24.24.0-bookworm-slim AS base
 # bookworm-slim ships neither of these. The Prisma CLI needs openssl for its schema
 # engine, and a TLS connection to Postgres needs the certificates.
 RUN apt-get update -qq \
@@ -48,7 +48,7 @@ RUN test -d /prod/api/node_modules/@rag/db/dist/generated || \
   (echo "prod-deps: the generated Prisma client did not survive pnpm deploy." >&2 && exit 1)
 
 # --- runtime ---------------------------------------------------------------
-FROM node:24.23.0-bookworm-slim AS runtime
+FROM node:24.24.0-bookworm-slim AS runtime
 RUN apt-get update -qq \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
