@@ -807,6 +807,13 @@ const PROOFS = [
     suite: ['unit', '@rag/evals'],
   },
   {
+    name: 'eval citation counted although the claim holds without it',
+    file: 'evals/src/run.ts',
+    from: '            !(await supports(others, claim.text)));',
+    to: '            true);',
+    suite: ['unit', '@rag/evals'],
+  },
+  {
     name: 'eval judge corrected by its short-passage score',
     file: 'evals/src/run.ts',
     from: 'long: agreement(rows.filter((r) => r.long)),',

@@ -33,6 +33,7 @@ import {
   answerScores,
   calibrate,
   judgeAnswers,
+  rememberVectors,
   runAnswers,
   runRetrieval,
   validateJudge,
@@ -145,7 +146,8 @@ async function main(): Promise<number> {
 
   const prisma = createPrismaClient();
   try {
-    const deps = { prisma, embed: (t: readonly string[]) => llm.embed(t), embeddingSpace: space };
+    const vectors = rememberVectors((t) => llm.embed(t));
+    const deps = { prisma, embed: vectors.embed, embeddingSpace: space };
     const libraries = [];
     for (const chunkOptions of configs) {
       console.info(`evals: library ${ownerEmail(chunkOptions)}`);
@@ -205,7 +207,13 @@ async function main(): Promise<number> {
     let judged = null;
     let judgeCheck = null;
     if (phases.has('answers')) {
-      answerRows = await runAnswers(llm, deps, primary, questions, options);
+      answerRows = await runAnswers(
+        llm,
+        { ...deps, embed: vectors.recall },
+        primary,
+        questions,
+        options,
+      );
       if (phases.has('judge')) {
         judgeCheck = await validateJudge(judgeLlm, loadLabels());
         // Corrected by the chunk-length measurement: a run's judge reads whole sources.

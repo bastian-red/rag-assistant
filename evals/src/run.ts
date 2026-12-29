@@ -28,7 +28,14 @@ import {
 import { NOT_FOUND_ANSWER, type LlmClient } from '@rag/shared';
 
 import { progress } from './progress';
-import { isLong, JUDGE_VERSION, judgeMessages, parseVerdicts, type Label } from './judge';
+import {
+  isLong,
+  JUDGE_VERSION,
+  judgeMaxTokens,
+  judgeMessages,
+  parseVerdicts,
+  type Label,
+} from './judge';
 import {
   abstention,
   agreement,
@@ -79,6 +86,29 @@ export interface RetrievalScores {
   readonly mrr: number;
   readonly questions: number;
   readonly p95Ms: number | null;
+}
+
+/**
+ * The question vectors of the retrieval phase, kept for the answers phase. Asking for them
+ * again held the embedding model in memory beside the chat model for half an hour, and on
+ * the 12 GB reference laptop that left too little for the run to finish.
+ */
+export function rememberVectors(embed: RetrievalDeps['embed']): {
+  embed: RetrievalDeps['embed'];
+  recall: RetrievalDeps['embed'];
+} {
+  const known = new Map<string, number[]>();
+  return {
+    embed: async (texts) => {
+      const vectors = await embed(texts);
+      texts.forEach((text, i) => known.set(text, vectors[i]!));
+      return vectors;
+    },
+    recall: async (texts) => {
+      const vectors = texts.map((text) => known.get(text));
+      return vectors.every((v) => v !== undefined) ? vectors : embed(texts);
+    },
+  };
 }
 
 export async function runRetrieval(
@@ -265,7 +295,7 @@ async function ask(llm: Pick<LlmClient, 'chat'>, passages: string[], claims: str
   const started = performance.now();
   for await (const event of llm.chat(judgeMessages(passages, claims), {
     temperature: 0,
-    maxTokens: 64 + 24 * claims.length,
+    maxTokens: judgeMaxTokens(claims.length),
   })) {
     if (event.type === 'token') reply += event.text;
   }
@@ -374,7 +404,19 @@ export async function judgeAnswers(
     perQuestion.push({ id: row.id, supported: mine, claims: row.claimList.length, unsupported });
 
     // Precision: each (claim, marker) pair. On a gold span, it supports by
-    // construction; otherwise the judge reads that one passage.
+    // construction; otherwise the judge reads that one passage. A claim drawn from
+    // two sources (a difference between two dates) is held by neither alone, so a
+    // citation also counts when the cited sources support the claim together and stop
+    // doing so without it: citation precision as ALCE defines it (Gao et al., 2023).
+    const supports = async (sources: readonly { text: string }[], claim: string) => {
+      const { verdicts } = await ask(
+        llm,
+        sources.map((s) => s.text),
+        [claim],
+      );
+      if (verdicts === null) unparsed += 1;
+      return verdicts?.[0] === true;
+    };
     for (const claim of row.claimList) {
       for (const marker of claim.markers) {
         const source = byMarker.get(marker);
@@ -384,9 +426,13 @@ export async function judgeAnswers(
           onGold += 1;
           continue;
         }
-        const { verdicts } = await ask(llm, [source.text], [claim.text]);
-        if (verdicts === null) unparsed += 1;
-        if (verdicts?.[0] === true) judgedSupporting += 1;
+        const others = claim.markers.flatMap((m) => (m === marker ? [] : (byMarker.get(m) ?? [])));
+        const holds =
+          (await supports([source], claim.text)) ||
+          (others.length > 0 &&
+            (await supports([source, ...others], claim.text)) &&
+            !(await supports(others, claim.text)));
+        if (holds) judgedSupporting += 1;
         else imprecise.push({ id: row.id, marker, claim: claim.text, source: source.text });
       }
     }

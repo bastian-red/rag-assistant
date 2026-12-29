@@ -8,7 +8,15 @@ import { join } from 'node:path';
 import type { ChatEvent, ChatMessage } from '@rag/shared';
 
 import { LONG_PASSAGE_CHARS, type Label } from './judge';
-import { answerScores, calibrate, validateJudge, type AnswerRow, type RetrievalRow } from './run';
+import {
+  answerScores,
+  calibrate,
+  judgeAnswers,
+  rememberVectors,
+  validateJudge,
+  type AnswerRow,
+  type RetrievalRow,
+} from './run';
 
 // Ids whose split is known, found by splitOf rather than assumed.
 const ids = (split: 'dev' | 'test', n: number) => {
@@ -131,5 +139,51 @@ describe('validateJudge', () => {
     expect(result.agreement).toMatchObject({ labels: 4, tpr: 1, tnr: 0.5 });
     expect(result.long).toMatchObject({ labels: 2, tpr: 1, tnr: 0 });
     expect(result.misses).toEqual(['l04 (number)']);
+  });
+});
+
+describe('judgeAnswers', () => {
+  // Each source holds some facts; a claim is supported when the passages shown hold all of
+  // the facts it names.
+  const chat = async function* (messages: readonly ChatMessage[]): AsyncGenerator<ChatEvent> {
+    const [passages, claims] = messages[1]!.content.split('Claims:');
+    const verdicts = [...claims!.matchAll(/^(\d+)\. needs (.*)$/gmu)].map(([, n, facts]) => ({
+      claim: Number(n),
+      supported: facts!.split(' and ').every((fact) => passages!.includes(fact)),
+    }));
+    yield { type: 'token', text: JSON.stringify({ verdicts }) };
+  };
+  const packed = ['opened-1914', 'returned-1999', 'opened-1914 returned-1999', 'nothing'].map(
+    (text, i) => ({ marker: i + 1, text, spans: [] }),
+  );
+  const judge = { labels: 2, tpr: 1, tnr: 1, accuracy: 1 };
+  const precision = async (markers: number[], text: string) => {
+    const row = answerRow({ claimList: [{ text, markers }], packed });
+    const judged = await judgeAnswers({ chat }, [row], new Map(), judge);
+    return judged.precision;
+  };
+
+  it('counts a citation the claim cannot do without, and not one it can', async () => {
+    const both = 'needs opened-1914 and returned-1999';
+    expect(await precision([1, 2], both)).toMatchObject({ citations: 2, judgedSupporting: 2 });
+    // Source 3 says it all: 1 adds nothing. Source 4 never helps, alone or in company.
+    expect((await precision([3, 1], both)).imprecise.map((c) => c.marker)).toEqual([1]);
+    expect((await precision([1, 2, 4], both)).imprecise.map((c) => c.marker)).toEqual([4]);
+    expect((await precision([1], both)).imprecise.map((c) => c.marker)).toEqual([1]);
+  });
+});
+
+describe('rememberVectors', () => {
+  it('recalls what was embedded without asking again, and asks for anything new', async () => {
+    const asked: string[][] = [];
+    const vectors = rememberVectors((texts) => {
+      asked.push([...texts]);
+      return Promise.resolve(texts.map((t) => [t.length]));
+    });
+    await vectors.embed(['one', 'three']);
+    expect(await vectors.recall(['three'])).toEqual([[5]]);
+    expect(asked).toEqual([['one', 'three']]);
+    expect(await vectors.recall(['unseen'])).toEqual([[6]]);
+    expect(asked).toHaveLength(2);
   });
 });

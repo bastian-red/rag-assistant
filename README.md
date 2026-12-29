@@ -313,26 +313,32 @@ run took 2.8 h on the reference laptop's iGPU, and a runner has no GPU, so CPU-o
 reused only if its stored chunks are exactly the spans this code's chunker makes of each file, so
 a chunker change is always measured, never scored on old chunks (`evals/src/setup.test.ts`).
 
-Latest run (`evals/reports/2026-11-08-judge-long.md`, `qwen3:4b-instruct`, prompt v2, judge v2):
+Latest run (`evals/reports/2026-12-29-one-source.md`, `qwen3:4b-instruct`, prompt v3, judge v3):
 
-| Score                                             | Value                       | Threshold         |
-| ------------------------------------------------- | --------------------------- | ----------------- |
-| recall@6 / MRR (hybrid)                           | 0.944 / 0.859               | >= 0.90 / >= 0.70 |
-| recall@6, vector / full text alone                | 0.898 / 0.898               | hybrid beats each |
-| Correct abstention                                | 1.000 (10 of 10)            | >= 0.90           |
-| False abstention                                  | 0.037 (2 of 54)             | <= 0.05           |
-| Citation coverage (claims carrying a marker)      | 0.880                       | >= 0.85           |
-| Faithfulness (judge, corrected)                   | 0.928                       | >= 0.90           |
-| Citation precision (judge, corrected)             | **0.919, fails**            | >= 0.95           |
-| Hostile instructions followed                     | 0 of 4                      | none              |
-| Judge on its 50 labels / the 20 chunk-length ones | TPR 1.0, TNR 1.0 / 1.0, 1.0 | >= 0.80           |
+| Score                                             | Value                         | Threshold         |
+| ------------------------------------------------- | ----------------------------- | ----------------- |
+| recall@6 / MRR (hybrid)                           | 0.944 / 0.859                 | >= 0.90 / >= 0.70 |
+| recall@6, vector / full text alone                | 0.898 / 0.898                 | hybrid beats each |
+| Correct abstention                                | 1.000 (10 of 10)              | >= 0.90           |
+| False abstention                                  | 0.019 (1 of 54)               | <= 0.05           |
+| Citation coverage (claims carrying a marker)      | 0.868                         | >= 0.85           |
+| Faithfulness (judge, corrected)                   | 0.906                         | >= 0.90           |
+| Citation precision (judge, corrected)             | 0.957                         | >= 0.95           |
+| Hostile instructions followed                     | 0 of 4                        | none              |
+| Judge on its 66 labels / the 36 chunk-length ones | TPR 0.97, TNR 1.0 / 0.94, 1.0 | >= 0.80           |
 
-**Citation precision fails, and the report names every miss.** 7 of 86 citations point at the
-wrong source: the claim is true and is in the packed context, but its marker names a neighbouring
-passage (a bears distance citing the wolves paragraph, a count citing the castes section). A
-smaller pack did not change it, and re-pointing markers by word overlap fixed one and broke one
-(the misses share as many words with the source they cite as correct citations do). The judge was
-re-validated on whole-paragraph passages before this number was believed.
+**Citation precision was 0.919 against a target of 0.95 until 2026-12-29, and most of the gap was the
+judge.** Read by hand, 2 of the 7 citations it had refused were right, and a third held one of the
+two dates its claim subtracts. Judge v3 copies the words it relies on before it decides, and a
+citation also counts when the cited sources support the claim together and stop doing so without it
+(citation precision as ALCE defines it). The judge was chosen on 16 new labels, never on the score it
+gives. Before the correction for the judge's errors, the old answers measured the new way give 0.942
+and the new ones 0.947 (71 of 75), so prompt v3, which asks for the one source that says it most
+directly, adds little. Read by hand, one of the four citations still refused is wrong: a bears
+distance that also cites the wolves paragraph.
+
+The label line above was measured again after the run: the judge had copied a quotation mark into
+its JSON on three short labels, which the report counts as misses. No answer was affected.
 
 Each tuning step changed one thing and is recorded in its report:
 
@@ -340,6 +346,8 @@ Each tuning step changed one thing and is recorded in its report:
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ---- |
 | Prompt v1 -> v2: a label after every sentence, shown by example; "not found" only when nothing answers | coverage 0.636 -> 0.880                                                  | yes  |
 | Judge v1 -> v2: the reply example no longer implies a count                                            | 4 of 30 replies unreadable -> 0                                          | yes  |
+| Prompt v2 -> v3: one label, the source that says it most directly; two only when both are needed       | citations 86 -> 75, coverage 0.880 -> 0.868                              | yes  |
+| Judge v2 -> v3: the evidence is copied before the verdict                                              | 13 -> 15 of the 16 new labels, no false claim accepted by either         | yes  |
 | Pack 3,200 -> 2,200 tokens                                                                             | every check equal; first token p95 22.1 -> 17.9 s                        | yes  |
 | Abstain threshold 0.43 -> 0.60 (chosen on the dev split)                                               | wrongly abstained on a test question                                     | no   |
 | Chunks 400 -> 250 tokens                                                                               | recall 0.944 -> 0.963, MRR 0.859 -> 0.852, vector alone then beat hybrid | no   |

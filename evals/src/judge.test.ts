@@ -10,6 +10,20 @@ describe('parseVerdicts', () => {
     expect(parseVerdicts(reply, 3)).toEqual([true, false, true]);
   });
 
+  it('reads the verdict beside the evidence, not in it', () => {
+    const reply =
+      '{"verdicts":[{"claim":1,"evidence":"some 27 m (87 ft), \\"supported\\":false","supported":true}]}';
+    expect(parseVerdicts(reply, 1)).toEqual([true]);
+  });
+
+  it('reads a verdict whose evidence copied a quotation mark from the passage', () => {
+    // As qwen3 replied on l13-l15: the marks around "damage suppressor" are not escaped.
+    const reply =
+      '{"verdicts":[{"claim":1,"evidence":"the Dsup ("damage suppressor") protein.","supported":true},' +
+      '{"claim":2,"evidence":"a "second" one","supported":false}]}';
+    expect(parseVerdicts(reply, 2)).toEqual([true, false]);
+  });
+
   it('tolerates a fenced block, and nothing else around the object', () => {
     expect(parseVerdicts('```json\n{"verdicts":[{"claim":1,"supported":true}]}\n```', 1)).toEqual([
       true,
@@ -42,12 +56,12 @@ describe('judgeMessages', () => {
 describe('the judge labels', () => {
   it('balance supported and unsupported, and each label follows from how it was built', () => {
     const labels = loadLabels();
-    expect(labels.length).toBe(50);
-    expect(labels.filter((l) => l.supported).length).toBe(25);
+    expect(labels.length).toBe(66);
+    expect(labels.filter((l) => l.supported).length).toBe(33);
     // The chunk-length ones, which correct a run's scores, are balanced too.
     const long = labels.filter(isLong);
-    expect(long.length).toBe(20);
-    expect(long.filter((l) => l.supported).length).toBe(10);
+    expect(long.length).toBe(36);
+    expect(long.filter((l) => l.supported).length).toBe(18);
     expect(() =>
       labelSchema.parse({
         id: 'l99',

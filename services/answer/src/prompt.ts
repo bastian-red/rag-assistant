@@ -27,16 +27,19 @@ import { formatSources, NOT_FOUND_ANSWER, type ChatMessage, type SourceBlock } f
  * found" to a question its top source answered (esp-serving).
  * v2: every sentence and list item carries its label, shown by example, and
  * "not found" is reserved for sources that answer none of the question.
+ * v3: one label, the source that says it most directly; two only when the
+ * sentence needs both. v2 invited a second label, and half of the wrong
+ * citations were one that added nothing (2026-12-29).
  * Scores per version: evals/reports/.
  */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 
 export const SYSTEM_PROMPT = [
   'You answer questions about the reader’s own documents, using only the sources in their message.',
   '',
   'Rules:',
   '1. Use only what the sources say. Do not add outside knowledge, even if you know the answer.',
-  '2. Every sentence and every list item ends with the label of the source it comes from, in square brackets, such as [S1]. For two sources write [S1][S3]. One label at the end of the whole answer is not enough. Use only labels that appear in the sources.',
+  '2. Every sentence and every list item ends with the label of the source it comes from, in square brackets, such as [S1]. Choose the source that says it most directly. Write two labels, [S1][S3], only when the sentence needs both sources. One label at the end of the whole answer is not enough. Use only labels that appear in the sources.',
   '   Example: "The library opens at 9:00 [S2]. Members may borrow six books at a time [S1]."',
   '3. If the sources answer part of the question, answer that part and say what they do not cover.',
   `4. Only if the sources answer none of the question, reply with exactly: ${NOT_FOUND_ANSWER}`,
