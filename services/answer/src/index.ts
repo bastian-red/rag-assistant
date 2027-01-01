@@ -23,3 +23,5 @@ export {
   type Exchange,
   type Prompt,
 } from './prompt';
+export { createLinkGuard, REMOVED_LINK, type LinkGuard } from './links';
+export { screenMessage, screenTexts, MAX_CHECKS, type Screened } from './screen';

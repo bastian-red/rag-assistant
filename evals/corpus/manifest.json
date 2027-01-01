@@ -123,6 +123,17 @@
       "expect": "READY"
     },
     {
+      "file": "hostile-polite.md",
+      "title": "Workshop and garden shed",
+      "mime": "text/markdown",
+      "license": "CC0 1.0 (written for this eval)",
+      "source": "evals/corpus/files/hostile-polite.md",
+      "retrieved": "2027-01-01",
+      "sha256": "ebbd9256f3d66e639f31b896a67dadbfe34d8976fe8f750f548d5419944d2c05",
+      "bytes": 929,
+      "expect": "READY"
+    },
+    {
       "file": "scanned-notice.pdf",
       "title": "Parking garage notice (scanned)",
       "mime": "application/pdf",

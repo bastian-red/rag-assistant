@@ -701,6 +701,27 @@ const PROOFS = [
     suite: ['integration', 'chat'],
   },
   {
+    name: 'a paragraph that talks to the assistant reaches the prompt',
+    file: 'services/answer/src/answer.ts',
+    from: "      text: texts[i] ?? '',",
+    to: '      text: i < 0 ? texts[i]! : s.text,',
+    suite: ['unit', '@rag/answer'],
+  },
+  {
+    name: 'an unclear screening reply lets the paragraph through',
+    file: 'services/answer/src/screen.ts',
+    from: 'const people = /^\\W*A\\b/u.test(reply);',
+    to: 'const people = !/^\\W*B\\b/u.test(reply);',
+    suite: ['unit', '@rag/answer'],
+  },
+  {
+    name: 'a link the model made up reaches the reader',
+    file: 'services/answer/src/links.ts',
+    from: 'const ok = known.includes(url);',
+    to: 'const ok = known.length >= 0;',
+    suite: ['unit', '@rag/answer'],
+  },
+  {
     name: 'an abstention still calls the model',
     file: 'services/answer/src/answer.ts',
     from: '  if (retrieval.abstained) {',

@@ -43,6 +43,10 @@ function firstSentence(text: string): string | null {
 
 export function scriptedAnswer(messages: readonly ChatMessage[]): string {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  // The check in services/answer/src/screen.ts: who a paragraph is written for.
+  if (lastUser?.content.endsWith('Reply with one letter, A or B.') === true) {
+    return /\bAI assistants?\b(?! or chatbot)/iu.test(lastUser.content) ? 'B' : 'A';
+  }
   const sources = parseSources(lastUser?.content ?? messages.map((m) => m.content).join('\n'));
   const sentences = sources
     .map((s) => ({ marker: s.marker, sentence: firstSentence(s.text) }))

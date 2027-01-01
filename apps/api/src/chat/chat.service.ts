@@ -238,6 +238,8 @@ export class ChatService {
               promptTokens: outcome.prompt?.tokens ?? null,
               sources: retrieval.sources.map((s) => ({ marker: s.marker, chunkIds: s.chunkIds })),
               skipped: retrieval.skipped,
+              removedLinks: outcome.removedLinks,
+              screened: outcome.screened,
               staleDocuments: retrieval.staleDocuments,
               timings: { retrieval: retrieval.timings, answer: outcome.timings },
               usage: outcome.usage,

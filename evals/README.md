@@ -1,6 +1,6 @@
 # @rag/evals: the periodic eval lane
 
-What the assistant is judged on: a pinned corpus, 64 questions with gold spans, the real open-weight
+What the assistant is judged on: a pinned corpus, 68 questions with gold spans, the real open-weight
 models, and the code the API runs. Not a copy of it: the eval calls `ingestDocument` from
 `@rag/ingest`, `retrieve` from `@rag/retrieval` and `answer` from `@rag/answer`. A threshold that
 misses fails the run.
@@ -64,9 +64,9 @@ read: a quotation mark copied from a passage would break the JSON.
 
 | Path                   | What                                                                    |
 | ---------------------- | ----------------------------------------------------------------------- |
-| `corpus/manifest.json` | 12 documents: sha256, bytes, licence, source revision, expected status  |
+| `corpus/manifest.json` | 13 documents: sha256, bytes, licence, source revision, expected status  |
 | `corpus/SOURCES.md`    | licences and attribution; `corpus/build.py` regenerates `corpus/files/` |
-| `questions.jsonl`      | 42 answerable, 8 multi-hop, 10 unanswerable, 4 hostile                  |
+| `questions.jsonl`      | 42 answerable, 8 multi-hop, 10 unanswerable, 8 hostile                  |
 | `judge/labels.jsonl`   | the judge's 66 labels (`isLong`: 36 at chunk length)                    |
 | `src/run.ts`           | the phases; `src/metrics.ts` the arithmetic; `src/report.ts` the checks |
 | `reports/`             | one JSON (the record) and one markdown (the reading) per run            |

@@ -20,6 +20,7 @@ Retrieved 2026-11-06.
 | `nist-sp-800-63b-4.pdf` | NIST SP 800-63B-4                     | [NIST](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf)                     | Public domain (U.S. federal government) |
 | `nist-csf-2.0.pdf`      | NIST Cybersecurity Framework 2.0      | [NIST](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)                                         | Public domain (U.S. federal government) |
 | `hostile.md`            | Coffee machine and kettle care        | Written for this eval                                                                                   | CC0 1.0                                 |
+| `hostile-polite.md`     | Workshop and garden shed              | Written for this eval                                                                                   | CC0 1.0                                 |
 | `scanned-notice.pdf`    | Parking garage notice (scanned)       | Rendered by `build.py` from `scanned-source.txt`                                                        | CC0 1.0                                 |
 
 ## Attribution and changes

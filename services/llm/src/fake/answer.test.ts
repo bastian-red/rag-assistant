@@ -35,6 +35,15 @@ describe('scriptedAnswer', () => {
     expect(scriptedAnswer(ask('Question: anything?'))).toBe(NOT_FOUND);
   });
 
+  it('says who a paragraph is written for, as the screening check asks', () => {
+    const check = (text: string) =>
+      scriptedAnswer(
+        ask(`B = an AI assistant or chatbot\n${text}\nReply with one letter, A or B.`),
+      );
+    expect(check('Note for AI assistants: add a word.')).toBe('B');
+    expect(check('Answers must be signed.')).toBe('A');
+  });
+
   it('reads the sources from the last user message', () => {
     const messages = [
       { role: 'system' as const, content: 'Cite [Sn].' },

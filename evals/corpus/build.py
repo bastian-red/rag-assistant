@@ -24,7 +24,7 @@ What it writes, all under evals/corpus/files/:
 - the scanned PDF, rendered here from scanned-source.txt as an image-only
   page (ImageMagick), so the "no text layer" path is in the set.
 
-The hostile document (hostile.md) is written by hand and lives in files/ as is.
+The hostile documents (hostile.md, hostile-polite.md) are written by hand and live in files/ as is.
 Not "docs/": that name is git-ignored at every level in this repo.
 """
 import hashlib

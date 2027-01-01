@@ -3,7 +3,7 @@
  *
  *   retrieve -> `retrieval` event
  *     abstained? -> `abstain` event, "Not found in your documents.", no model call
- *     else       -> prompt -> streamed chat -> `token` / `citation` events
+ *     else       -> screen -> prompt -> streamed chat -> `token` / `citation` events
  *
  * The caller (the API, or the eval runner) supplies retrieval and the model
  * and decides what to do with the events and the outcome; nothing here knows
@@ -14,11 +14,20 @@
  * it is dropped and counted (SPECS #2), and a marker split across tokens is
  * still one marker.
  *
+ * **Documents that talk to the assistant.** `screenTexts` takes those
+ * paragraphs out before the prompt is built; the sources the reader sees and
+ * the citations keep the whole passage.
+ *
+ * **Links.** What the marker stream lets through then goes through
+ * `createLinkGuard`: a URL that is not in the prompt, character for character,
+ * is replaced and counted, so a document cannot get another document's text
+ * sent out inside a link.
+ *
  * **Stop and deadline.** `signal` is the reader's stop; the run also stops
  * itself after `deadlineMs`. Either one aborts the model call (the model
  * server stops generating, SPECS #5). A stop ends as STOPPED with exactly
- * the text the reader was sent: text the marker stream still held (a
- * half-written `[S`) was never shown, so it is not stored. The deadline ends
+ * the text the reader was sent: text still held back (a half-written `[S`,
+ * a URL not finished) was never shown, so it is not stored. The deadline ends
  * as FAILED with code `timeout`. The two are told apart by which signal
  * fired, never by the error's text.
  */
@@ -41,7 +50,9 @@ import {
   type StreamSource,
 } from '@rag/shared';
 
+import { createLinkGuard } from './links';
 import { buildPrompt, type Exchange, type Prompt } from './prompt';
+import { screenTexts } from './screen';
 
 /** Longer than any answer a 4B model on a CPU writes in 1,024 tokens, cold load included. */
 export const ANSWER_DEADLINE_MS = 5 * 60_000;
@@ -113,6 +124,10 @@ export interface AnswerOutcome {
   readonly prompt: Prompt | null;
   readonly citations: ResolvedCitation[];
   readonly dropped: DroppedMarker[];
+  /** URLs the model made up, replaced before the reader saw them. */
+  readonly removedLinks: number;
+  /** Paragraphs with a cue the model was asked about, and those left out of the prompt. */
+  readonly screened: { readonly checked: number; readonly removed: number };
   readonly usage: ChatUsage | null;
   readonly failure: AnswerFailure | null;
   readonly timings: {
@@ -214,6 +229,8 @@ export async function answer(
   let usage: ChatUsage | null = null;
   let sources: readonly RetrievedSource[] = [];
   let markers = createMarkerStream([]);
+  let links = createLinkGuard('');
+  let screened = { checked: 0, removed: 0 };
 
   const finish = (status: AnswerStatus, failure: AnswerFailure | null): AnswerOutcome => ({
     status,
@@ -223,6 +240,8 @@ export async function answer(
     prompt,
     citations: content === '' ? [] : resolveCitations(content, sources),
     dropped: [...markers.dropped()],
+    removedLinks: links.removed(),
+    screened,
     usage,
     failure,
     timings: { retrievalMs, firstTokenMs, totalMs: Math.round(now() - started) },
@@ -261,24 +280,40 @@ export async function answer(
   }
   if (signal.aborted) return interrupted(signal.reason);
 
+  let texts: readonly string[];
+  try {
+    const { texts: safe, ...counts } = await screenTexts(
+      deps.chat,
+      retrieval.sources.map((s) => s.text),
+      signal,
+    );
+    texts = safe;
+    screened = counts;
+  } catch (error) {
+    return interrupted(error);
+  }
+
   prompt = buildPrompt({
     question: request.question,
-    sources: retrieval.sources.map((s) => ({
+    sources: retrieval.sources.map((s, i) => ({
       marker: s.marker,
       title: s.documentTitle,
       page: s.page,
-      text: s.text,
+      text: texts[i] ?? '',
     })),
     history: request.history,
   });
   markers = createMarkerStream(retrieval.sources.map((s) => s.marker));
+  links = createLinkGuard(prompt.messages.map((m) => m.content).join('\n'));
   const byMarker = new Map(retrieval.sources.map((s) => [s.marker, s]));
+  const showText = (text: string) => {
+    if (text === '') return;
+    content += text;
+    firstTokenMs ??= Math.round(now() - started);
+    emit({ type: 'token', text });
+  };
   const show = (out: StreamOutput) => {
-    if (out.text !== '') {
-      content += out.text;
-      firstTokenMs ??= Math.round(now() - started);
-      emit({ type: 'token', text: out.text });
-    }
+    showText(links.push(out.text));
     for (const marker of out.cited) {
       const source = byMarker.get(marker)!;
       emit({ type: 'citation', marker, documentId: source.documentId, chunkId: source.chunkId });
@@ -297,6 +332,7 @@ export async function answer(
       else {
         usage = event.usage;
         show(markers.end());
+        showText(links.end());
       }
     }
   } catch (error) {

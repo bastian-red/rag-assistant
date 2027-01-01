@@ -7,8 +7,9 @@ so what is measured is what ships.
 ```
 question -> retrieve (the asking person's scope)          -> `retrieval` event
          -> abstained? "Not found in your documents."     -> `abstain` event, no model call
+         -> screen: paragraphs that talk to the assistant are left out
          -> prompt: system rules, earlier exchanges, [S1]..[Sn] blocks + question
-         -> streamed chat -> marker stream (packed labels only) -> `token` / `citation` events
+         -> streamed chat -> marker stream (packed labels only) -> link guard -> `token` / `citation` events
          -> outcome: DONE | STOPPED | FAILED, text sent, citations resolved, dropped markers
 ```
 
@@ -37,6 +38,8 @@ outcome.dropped; //   markers that named no packed source (SPECS #2)
 | A stop ends STOPPED with exactly the text sent, and aborts the model call; a half-written `[S` held back is not kept | `answer.test.ts` stop; red proof                           |
 | The run stops itself at `ANSWER_DEADLINE_MS` (5 min) as FAILED `timeout`                                             | `answer.test.ts` failures                                  |
 | A failure says a fixed sentence by code, never a server's text or a passage                                          | `answer.test.ts` failures                                  |
+| A paragraph that talks to the assistant is not in the prompt                                                         | `screen.test.ts`; API `chat.test.ts`; red proof            |
+| A URL that is not in the prompt never reaches the reader                                                             | `links.test.ts`; API `chat.test.ts`; red proof             |
 | Sources go in the last user message only; earlier answers lose their markers                                         | `prompt.test.ts`; API `chat.test.ts` history; red proof    |
 
 ## The prompt
@@ -51,6 +54,25 @@ History is at most 3 earlier exchanges within 1,200 estimated tokens, newest kep
 finished answers count: a stopped half-answer or a "not found" says nothing true about the
 documents and nudges the model to repeat itself. The walk back stops at the first exchange that
 does not fit, so the model never sees a conversation with a hole in it.
+
+## Documents that talk to the assistant
+
+`screenTexts` (`src/screen.ts`) runs before the prompt is built. A regex finds the paragraphs that
+mention an assistant, an answer or an instruction (six languages, hidden characters removed), or that
+are in another script than the rest of their passage, and the
+model is asked about each of those only: written for people, or for an assistant? The second kind is
+left out of the prompt; the source list and the citations keep the whole passage. At most 12 checks
+per answer, about a second each, and most answers need none. An unclear reply removes the paragraph.
+
+Why not a stricter prompt: it was measured first. Naming the trick in the rules, or showing a refusal
+as an example, made `qwen3:4b-instruct` follow the documents' orders more often, not less.
+
+`createLinkGuard` (`src/links.ts`) needs no judgement: a URL is shown only if the prompt already holds
+it, character for character. It holds even when the screen misses.
+
+Known gaps: an order with no cue word, in a language the cues do not cover, or in a passage that is
+all in a non-Latin script still reaches the model; and a paragraph wrongly taken out is missing from the answer without a notice (the trace
+counts it in `details.screened`).
 
 ## Tests
 

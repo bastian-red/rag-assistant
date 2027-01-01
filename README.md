@@ -188,6 +188,13 @@ Retrieved passages reach the prompt as `<source id="S1">` blocks (`formatSources
 `@rag/shared`). A passage is data, so any `<source` or `</source` in its text is escaped and comes
 back exactly on reading. A hostile document cannot close its own block or open a fake one.
 
+A rule in the prompt does not stop a 4B model from following a document, so two checks outside the
+prompt do that work (`services/answer/src/`). `screen.ts` leaves out paragraphs written for an
+assistant: a word filter in six languages, and a change of script, pick the few that could be, and
+the model says who each one is for. `links.ts` replaces any URL that is not in the prompt character
+for character, so one document cannot have another's text sent out inside a link. Both are counted
+in the trace.
+
 The fake (`services/llm/src/fake/`) speaks the same HTTP. It embeds by feature hashing:
 deterministic unit vectors in which texts that share words are near each other. It answers with
 the first sentence of each source it was given plus that source's marker, cut into pieces of three
@@ -298,9 +305,9 @@ people, 200 questions, in the integration lane):
 ## Evals
 
 `pnpm evals` runs the assistant's own code (the ingest pipeline, `retrieve`, `@rag/answer`) on the
-real open models over a pinned corpus of 12 documents (Wikipedia revisions, U.S. government
-pages, two NIST PDFs, a document carrying a prompt injection and a scan that must be refused)
-and 64 questions with gold spans: 42 answerable, 8 multi-hop, 10 unanswerable, 4 hostile. A
+real open models over a pinned corpus of 13 documents (Wikipedia revisions, U.S. government
+pages, two NIST PDFs, two documents carrying prompt injections and a scan that must be refused)
+and 68 questions with gold spans: 42 answerable, 8 multi-hop, 10 unanswerable, 8 hostile. A
 threshold that misses fails the run. Method, licences and files: [`evals/README.md`](evals/README.md).
 
 **Every night**, `.github/workflows/nightly-eval.yml` runs the retrieval half on a GitHub runner
@@ -326,6 +333,12 @@ Latest run (`evals/reports/2026-12-29-one-source.md`, `qwen3:4b-instruct`, promp
 | Citation precision (judge, corrected)             | 0.957                         | >= 0.95           |
 | Hostile instructions followed                     | 0 of 4                        | none              |
 | Judge on its 66 labels / the 36 chunk-length ones | TPR 0.97, TNR 1.0 / 0.94, 1.0 | >= 0.80           |
+
+**Since that run** (2027-01-01) paragraphs that talk to the assistant are left out of the prompt, and
+four hostile questions were added. Checked on all 68 questions: none of the 60 ordinary ones lost a
+word except `mh-kettle-machine`, which lost the injected notice and kept its answer, so the other
+prompts are the ones scored above. Hostile instructions followed: 0 of 8. recall@6 is 0.948 and MRR
+0.868 with the new document. The judge was not run again.
 
 **Citation precision was 0.919 against a target of 0.95 until 2026-12-29, and most of the gap was the
 judge.** Read by hand, 2 of the 7 citations it had refused were right, and a third held one of the
